@@ -292,6 +292,35 @@ function GuestRegistrationForm() {
   const guestFileRef = useRef<HTMLInputElement>(null);
   const plateFileRef = useRef<HTMLInputElement>(null);
 
+  /* ====== NEW: device-mode helpers (native capture vs modal) ====== */
+  const isMobileLike = () => {
+    if (typeof window === "undefined") return false;
+    const coarse = window.matchMedia?.("(pointer: coarse)")?.matches ?? false;
+    const small = window.innerWidth <= 900; // tablet ke bawah
+    const ua = navigator.userAgent || "";
+    const isiOS = /iPad|iPhone|iPod/.test(ua);
+    const isAndroid = /Android/.test(ua);
+    return coarse || small || isiOS || isAndroid;
+  };
+
+  const triggerNativeCapture = (type: "guest" | "plate") => {
+    const input =
+      type === "guest" ? guestFileRef.current : plateFileRef.current;
+    if (!input) return;
+    input.accept = "image/*";
+    input.capture = type === "guest" ? "user" : "environment";
+    input.click();
+  };
+
+  const openCamera = (type: "guest" | "plate") => {
+    if (isMobileLike()) {
+      triggerNativeCapture(type); // langsung buka kamera native di HP/tablet
+    } else {
+      setCameraOpenFor(type); // desktop → pakai modal
+    }
+  };
+  /* ====================== END new helpers ========================= */
+
   const toBase64 = (file: File): Promise<string> =>
     new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -485,8 +514,6 @@ function GuestRegistrationForm() {
       plate_image: plateImage,
       expired_at: `${visit_date} ${visit_time}:00`,
     };
-
-    console.log("Submitting data:", submitData);
 
     try {
       setLoading(true);
@@ -746,7 +773,6 @@ function GuestRegistrationForm() {
                       <span className="text-red-500">*</span>
                     </Label>
                     <div className="relative">
-                      {/* pakai Select bawaan kamu jika perlu; disederhanakan */}
                       <select
                         value={formData.gender || resident?.gender || ""}
                         onChange={(e) =>
@@ -1145,15 +1171,13 @@ function GuestRegistrationForm() {
                     <div
                       role="button"
                       tabIndex={0}
-                      onClick={() =>
-                        !guestImagePreview && guestFileRef.current?.click()
-                      }
+                      onClick={() => !guestImagePreview && openCamera("guest")}
                       onKeyDown={(e) => {
                         if (
                           !guestImagePreview &&
                           (e.key === "Enter" || e.key === " ")
                         ) {
-                          guestFileRef.current?.click();
+                          openCamera("guest");
                         }
                       }}
                       onDragOver={(e) => e.preventDefault()}
@@ -1206,7 +1230,7 @@ function GuestRegistrationForm() {
                               size="sm"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                setCameraOpenFor("guest");
+                                openCamera("guest");
                               }}
                             >
                               <Camera className="w-4 h-4 mr-2" />
@@ -1239,7 +1263,7 @@ function GuestRegistrationForm() {
                               variant="secondary"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                setCameraOpenFor("guest");
+                                openCamera("guest");
                               }}
                               className="mx-auto"
                             >
@@ -1273,15 +1297,13 @@ function GuestRegistrationForm() {
                     <div
                       role="button"
                       tabIndex={0}
-                      onClick={() =>
-                        !plateImagePreview && plateFileRef.current?.click()
-                      }
+                      onClick={() => !plateImagePreview && openCamera("plate")}
                       onKeyDown={(e) => {
                         if (
                           !plateImagePreview &&
                           (e.key === "Enter" || e.key === " ")
                         ) {
-                          plateFileRef.current?.click();
+                          openCamera("plate");
                         }
                       }}
                       onDragOver={(e) => e.preventDefault()}
@@ -1334,7 +1356,7 @@ function GuestRegistrationForm() {
                               size="sm"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                setCameraOpenFor("plate");
+                                openCamera("plate");
                               }}
                             >
                               <Camera className="w-4 h-4 mr-2" />
@@ -1367,7 +1389,7 @@ function GuestRegistrationForm() {
                               variant="secondary"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                setCameraOpenFor("plate");
+                                openCamera("plate");
                               }}
                               className="mx-auto"
                             >
