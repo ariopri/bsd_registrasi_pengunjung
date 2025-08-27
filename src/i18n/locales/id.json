@@ -15,5 +15,115 @@
   "search": "Cari",
   "new": "Baru",
   "back": "Kembali ke Opsi",
-  "noData": "Data tidak ditemukan. Silakan coba lagi atau daftar baru."
+  "noData": "Data tidak ditemukan. Silakan coba lagi atau daftar baru.",
+  "guestForm": {
+    "appName": "Sistem Pendaftaran Tamu",
+    "title": "Pendaftaran Tamu",
+    "subtitle": "Silakan lengkapi semua informasi yang diperlukan di bawah ini",
+    "sections": {
+      "personal": {
+        "title": "Informasi Pribadi",
+        "desc": "Detail dasar tentang tamu"
+      },
+      "vehicle": {
+        "title": "Kendaraan & Lokasi",
+        "desc": "Detail kendaraan dan tujuan"
+      },
+      "visit": {
+        "title": "Jadwal Kunjungan",
+        "desc": "Kapan tamu diperkirakan tiba?"
+      },
+      "photo": {
+        "title": "Unggah Foto",
+        "desc": "Unggah foto tamu dan kendaraan"
+      }
+    },
+    "fields": {
+      "full_name": "Nama Lengkap",
+      "gender": "Jenis Kelamin",
+      "phone_number": "Nomor HP",
+      "email": "Email",
+      "emailOptional": "(Opsional)",
+      "plate_number": "Nomor Plat",
+      "house_id": "Nomor Rumah",
+      "visit_date": "Tanggal Kedaluwarsa",
+      "visit_time": "Waktu Kedaluwarsa",
+      "searchHouse": "Cari rumah...",
+      "selectHouse": "Pilih nomor rumah"
+    },
+    "gender": {
+      "male": "Male",
+      "female": "Female"
+    },
+    "placeholders": {
+      "full_name": "Masukkan nama lengkap",
+      "phone": "contoh, 08123456789",
+      "email": "email@contoh.com",
+      "plate": "contoh, B1234XYZ"
+    },
+    "loading": { "houses": "Memuat data rumah..." },
+    "empty": { "house": "Rumah tidak ditemukan." },
+    "hints": {
+      "maxSize": "Maks 5MB • mendukung JPG, PNG",
+      "expiredVisit": "Kunjungan Kedaluwarsa:"
+    },
+    "upload": {
+      "dragDrop": "Seret & Letakkan atau Klik untuk Unggah",
+      "guestPhoto": "Foto Tamu",
+      "platePhoto": "Foto Plat Kendaraan",
+      "photoUploaded": "Foto terunggah",
+      "remove": "Hapus",
+      "useCamera": "Gunakan Kamera",
+      "retake": "Ambil Ulang (Kamera)"
+    },
+    "buttons": {
+      "reset": "Atur Ulang Formulir",
+      "register": "Daftarkan",
+      "update": "Perbarui",
+      "registering": "Mendaftarkan...",
+      "updating": "Memperbarui..."
+    },
+    "toasts": {
+      "fillRequired": "Silakan isi semua bidang yang wajib",
+      "uploadBoth": "Silakan unggah foto tamu dan plat",
+      "regSuccess": "Pendaftaran tamu berhasil",
+      "updSuccess": "Perbarui tamu berhasil",
+      "regFailed": "Gagal mendaftarkan tamu",
+      "invalidImage": "Berkas Gambar Tidak Valid",
+      "selectImage": "Pilih berkas gambar (mis. JPEG, PNG, dll.)",
+      "sizeExceeded": "Ukuran gambar melebihi 5MB",
+      "selectSmaller": "Pilih berkas gambar kurang dari 5MB",
+      "uploadFailed": "Gagal mengunggah gambar"
+    },
+    "errors": {
+      "full_name": {
+        "required": "Nama lengkap wajib diisi",
+        "min": "Nama minimal 2 karakter",
+        "max": "Nama tidak boleh lebih dari 35 karakter"
+      },
+      "gender": "Silakan pilih jenis kelamin",
+      "phone_number": {
+        "required": "Nomor HP wajib diisi",
+        "numeric": "Hanya angka yang diperbolehkan",
+        "min": "Nomor HP minimal 10 digit",
+        "max": "Nomor HP tidak boleh lebih dari 15 digit"
+      },
+      "email": "Silakan masukkan email yang valid",
+      "plate_number": {
+        "required": "Nomor plat wajib diisi",
+        "max": "Nomor plat tidak boleh lebih dari 10 karakter"
+      },
+      "house_id": "Silakan pilih nomor rumah",
+      "visit_date": "Tanggal kunjungan wajib diisi",
+      "visit_time": "Waktu kunjungan wajib diisi"
+    },
+    "camera": {
+      "title": "Ambil foto",
+      "flip": "Balik Kamera",
+      "cancel": "Batal",
+      "capture": "Ambil",
+      "accessDenied": "Akses kamera ditolak. Mohon izinkan kamera.",
+      "accessFailed": "Gagal mengakses kamera. Periksa perangkat/izin/HTTPS."
+    }
+  }
 }

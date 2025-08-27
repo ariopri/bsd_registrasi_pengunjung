@@ -7,11 +7,11 @@ export type TranslationKeys = keyof typeof en;
 
 i18n.use(initReactI18next).init({
   resources: {
-    en: { translation: en },
     id: { translation: id },
+    en: { translation: en },
   },
-  lng: (localStorage.getItem("lang") as "en" | "id") || "en",
-  fallbackLng: "en",
+  lng: (localStorage.getItem("lang") as "id" | "en") || "id",
+  fallbackLng: "id",
   interpolation: {
     escapeValue: false,
   },

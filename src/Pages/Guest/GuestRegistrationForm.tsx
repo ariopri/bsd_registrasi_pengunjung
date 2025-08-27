@@ -1,5 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
+import { useLocation, useNavigate } from "react-router";
+import { toast } from "sonner";
+import { cn } from "@/lib/utils";
+import { ApiGetHouse } from "@/services/house";
+import { ApiGuestRegister, ApiGuestUpdate } from "@/services/visitor";
+
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -10,13 +16,6 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import {
   Popover,
@@ -32,6 +31,14 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
+
+import {
   Upload,
   User,
   Car,
@@ -45,18 +52,18 @@ import {
   Clock,
   Loader2,
   ChevronsUpDown,
+  RefreshCcw,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
-import { ApiGetHouse } from "@/services/house";
-import { toast } from "sonner";
-import { ApiGuestRegister, ApiGuestUpdate } from "@/services/visitor";
-import { useLocation, useNavigate } from "react-router";
+import { useTranslation } from "react-i18next";
 
+/* =========================
+   Types
+========================= */
 interface FormData {
   full_name: string;
   gender: string;
   phone_number: string;
-  email: null;
+  email: null | string;
   plate_number: string;
   house_id: string;
   visit_date: string;
@@ -64,32 +71,191 @@ interface FormData {
   image: string;
   plate_image: string;
 }
-
-// interface HouseSelectType {
-//   id: string;
-//   block_id: string;
-//   house_number: string;
-//   detail_address: string | null;
-// }
-
 interface FormErrors {
   [key: string]: string;
 }
-
 interface HouseOption {
   id: string;
   label: string;
 }
 
+/* =========================
+   Reusable Camera Modal
+========================= */
+function CameraCaptureDialog({
+  open,
+  onOpenChange,
+  onCapture,
+  preferredFacingMode = "environment",
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onCapture: (dataUrl: string) => void;
+  preferredFacingMode?: "user" | "environment";
+}) {
+  const { t } = useTranslation();
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const [facingMode, setFacingMode] = useState<"user" | "environment">(
+    preferredFacingMode
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+
+  const stopStream = useCallback(() => {
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+  }, []);
+
+  const startStream = useCallback(async () => {
+    if (!open) return;
+    setError(null);
+    setStarting(true);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: facingMode },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+        },
+        audio: false,
+      });
+      streamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play().catch(() => {});
+      }
+    } catch (err: any) {
+      setError(
+        err?.name === "NotAllowedError"
+          ? t("guestForm.camera.accessDenied", {
+              defaultValue:
+                "Camera access was denied. Please allow camera access.",
+            })
+          : t("guestForm.camera.accessFailed", {
+              defaultValue:
+                "Failed to access camera. Check device/permissions/HTTPS.",
+            })
+      );
+    } finally {
+      setStarting(false);
+    }
+  }, [facingMode, open, t]);
+
+  useEffect(() => {
+    if (open) startStream();
+    return () => {
+      stopStream();
+    };
+  }, [open, facingMode, startStream, stopStream]);
+
+  const handleCapture = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    const canvas = document.createElement("canvas");
+    const w = video.videoWidth || 1280;
+    const h = video.videoHeight || 720;
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.drawImage(video, 0, 0, w, h);
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.92);
+    onCapture(dataUrl);
+    stopStream();
+    onOpenChange(false);
+  };
+
+  const handleClose = () => {
+    stopStream();
+    onOpenChange(false);
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => (o ? onOpenChange(o) : handleClose())}
+    >
+      <DialogContent className="sm:max-w-[640px]">
+        <DialogHeader>
+          <DialogTitle>
+            {t("guestForm.camera.title", { defaultValue: "Take a photo" })}
+          </DialogTitle>
+        </DialogHeader>
+
+        <div className="space-y-3">
+          <div className="aspect-video bg-black/90 rounded-lg overflow-hidden flex items-center justify-center">
+            {error ? (
+              <div className="text-red-500 p-4 text-center text-sm">
+                {error}
+              </div>
+            ) : (
+              <video
+                ref={videoRef}
+                autoPlay
+                playsInline
+                muted
+                className="w-full h-full object-contain"
+              />
+            )}
+          </div>
+
+          <div className="flex items-center justify-between">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() =>
+                setFacingMode((prev) =>
+                  prev === "user" ? "environment" : "user"
+                )
+              }
+            >
+              <RefreshCcw className="w-4 h-4 mr-2" />
+              {t("guestForm.camera.flip", { defaultValue: "Flip Camera" })}
+            </Button>
+
+            <div className="flex gap-2">
+              <Button type="button" variant="outline" onClick={handleClose}>
+                {t("guestForm.camera.cancel", { defaultValue: "Cancel" })}
+              </Button>
+              <Button
+                type="button"
+                disabled={!!error || starting}
+                onClick={handleCapture}
+              >
+                <Camera className="w-4 h-4 mr-2" />
+                {t("guestForm.camera.capture", { defaultValue: "Capture" })}
+              </Button>
+            </div>
+          </div>
+        </div>
+
+        <DialogFooter />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/* =========================
+   Main Form
+========================= */
 function GuestRegistrationForm() {
+  const { t } = useTranslation();
+  const tt = useCallback(
+    (k: string, d: string) => t(k, { defaultValue: d }),
+    [t]
+  );
+
   const location = useLocation();
   const { resident } = location.state || {};
   const navigate = useNavigate();
+
   const [loading, setLoading] = useState(false);
   const [guestImage, setGuestImage] = useState<string>("");
   const [plateImage, setPlateImage] = useState<string>("");
   const [guestImagePreview, setGuestImagePreview] = useState<string>("");
   const [plateImagePreview, setPlateImagePreview] = useState<string>("");
+
   const [formData, setFormData] = useState<FormData>({
     full_name: "",
     gender: "",
@@ -107,6 +273,16 @@ function GuestRegistrationForm() {
   const [houseListLoading, setHouseListLoading] = useState<boolean>(false);
   const [open, setOpen] = useState(false);
   const selected = houseList.find((h: any) => h.id === formData.house_id);
+
+  // which capture modal is open
+  const [cameraOpenFor, setCameraOpenFor] = useState<null | "guest" | "plate">(
+    null
+  );
+
+  // hidden file inputs
+  const guestFileRef = useRef<HTMLInputElement>(null);
+  const plateFileRef = useRef<HTMLInputElement>(null);
+
   const toBase64 = (file: File): Promise<string> =>
     new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -115,54 +291,88 @@ function GuestRegistrationForm() {
       reader.onerror = (error) => reject(error);
     });
 
-  console.log("resident", resident);
+  const stripDataUrl = (dataUrl: string) =>
+    dataUrl.replace(/^data:.+;base64,/, "");
 
   const validateForm = (): boolean => {
     const newErrors: FormErrors = {};
 
     if (!formData.full_name.trim()) {
-      newErrors.full_name = "Full name is required";
+      newErrors.full_name = tt(
+        "guestForm.errors.full_name.required",
+        "Full name is required"
+      );
     } else if (formData.full_name.length < 2) {
-      newErrors.full_name = "Name must be at least 2 characters";
+      newErrors.full_name = tt(
+        "guestForm.errors.full_name.min",
+        "Name must be at least 2 characters"
+      );
     } else if (formData.full_name.length > 35) {
-      newErrors.full_name = "Name cannot exceed 35 characters";
+      newErrors.full_name = tt(
+        "guestForm.errors.full_name.max",
+        "Name cannot exceed 35 characters"
+      );
     }
 
-    if (!formData.gender) {
-      newErrors.gender = "Please select gender";
-    }
+    if (!formData.gender)
+      newErrors.gender = tt("guestForm.errors.gender", "Please select gender");
 
     if (!formData.phone_number.trim()) {
-      newErrors.phone_number = "Phone number is required";
+      newErrors.phone_number = tt(
+        "guestForm.errors.phone_number.required",
+        "Phone number is required"
+      );
     } else if (!/^[0-9]+$/.test(formData.phone_number)) {
-      newErrors.phone_number = "Only numbers are allowed";
+      newErrors.phone_number = tt(
+        "guestForm.errors.phone_number.numeric",
+        "Only numbers are allowed"
+      );
     } else if (formData.phone_number.length < 10) {
-      newErrors.phone_number = "Phone number must be at least 10 digits";
+      newErrors.phone_number = tt(
+        "guestForm.errors.phone_number.min",
+        "Phone number must be at least 10 digits"
+      );
     } else if (formData.phone_number.length > 15) {
-      newErrors.phone_number = "Phone number cannot exceed 15 digits";
+      newErrors.phone_number = tt(
+        "guestForm.errors.phone_number.max",
+        "Phone number cannot exceed 15 digits"
+      );
     }
 
     if (formData.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
-      newErrors.email = "Please enter a valid email";
+      newErrors.email = tt(
+        "guestForm.errors.email",
+        "Please enter a valid email"
+      );
     }
 
     if (!formData.plate_number.trim()) {
-      newErrors.plate_number = "Plate number is required";
+      newErrors.plate_number = tt(
+        "guestForm.errors.plate_number.required",
+        "Plate number is required"
+      );
     } else if (formData.plate_number.length > 10) {
-      newErrors.plate_number = "Plate number cannot exceed 10 characters";
+      newErrors.plate_number = tt(
+        "guestForm.errors.plate_number.max",
+        "Plate number cannot exceed 10 characters"
+      );
     }
 
-    if (!formData.house_id) {
-      newErrors.house_id = "Please select house number";
-    }
-
-    if (!formData.visit_date) {
-      newErrors.visit_date = "Visit date is required";
-    }
-
-    if (!formData.visit_time) {
-      newErrors.visit_time = "Visit time is required";
-    }
+    if (!formData.house_id)
+      newErrors.house_id = tt(
+        "guestForm.errors.house_id",
+        "Please select house number"
+      );
+    if (!formData.visit_date)
+      newErrors.visit_date = tt(
+        "guestForm.errors.visit_date",
+        "Visit date is required"
+      );
+    if (!formData.visit_time)
+      newErrors.visit_time = tt(
+        "guestForm.errors.visit_time",
+        "Visit time is required"
+      );
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -170,48 +380,67 @@ function GuestRegistrationForm() {
 
   const handleInputChange = (field: keyof FormData, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
-    if (errors[field]) {
-      setErrors((prev) => ({ ...prev, [field]: "" }));
-    }
+    if (errors[field]) setErrors((prev) => ({ ...prev, [field]: "" }));
   };
 
   const handleFileUpload = async (file: File, type: "guest" | "plate") => {
     const isImage = file.type.startsWith("image/");
     if (!isImage) {
-      toast.error("Invalid Image File", {
-        description: "Please select an image file (e.g., JPEG, PNG, etc.)",
+      toast.error(tt("guestForm.toasts.invalidImage", "Invalid Image File"), {
+        description: tt(
+          "guestForm.toasts.selectImage",
+          "Please select an image file (e.g., JPEG, PNG, etc.)"
+        ),
         duration: 3000,
       });
       return false;
     }
-
     const isLt5M = file.size / 1024 / 1024 < 5;
     if (!isLt5M) {
-      toast.error("Image size exceeds 5MB", {
-        description: "Please select an image file less than 5MB",
-        duration: 3000,
-      });
+      toast.error(
+        tt("guestForm.toasts.sizeExceeded", "Image size exceeds 5MB"),
+        {
+          description: tt(
+            "guestForm.toasts.selectSmaller",
+            "Please select an image file less than 5MB"
+          ),
+          duration: 3000,
+        }
+      );
       return false;
     }
 
     try {
-      const base64 = await toBase64(file);
-      const cleanBase64 = base64.replace(/^data:.+;base64,/, "");
+      const dataUrl = await toBase64(file);
+      const cleanBase64 = stripDataUrl(dataUrl);
 
       if (type === "guest") {
         setGuestImage(cleanBase64);
-        setGuestImagePreview(base64);
+        setGuestImagePreview(dataUrl);
       } else {
         setPlateImage(cleanBase64);
-        setPlateImagePreview(base64);
+        setPlateImagePreview(dataUrl);
       }
-
       return true;
     } catch {
-      toast.error("Failed to upload image", {
-        duration: 3000,
-      });
+      toast.error(
+        tt("guestForm.toasts.uploadFailed", "Failed to upload image"),
+        {
+          duration: 3000,
+        }
+      );
       return false;
+    }
+  };
+
+  const handleCameraCaptured = (type: "guest" | "plate", dataUrl: string) => {
+    const clean = stripDataUrl(dataUrl);
+    if (type === "guest") {
+      setGuestImage(clean);
+      setGuestImagePreview(dataUrl);
+    } else {
+      setPlateImage(clean);
+      setPlateImagePreview(dataUrl);
     }
   };
 
@@ -219,21 +448,27 @@ function GuestRegistrationForm() {
     e.preventDefault();
 
     if (!validateForm()) {
-      toast.error("Please fill in all required fields", {
-        duration: 3000,
-      });
+      toast.error(
+        tt(
+          "guestForm.toasts.fillRequired",
+          "Please fill in all required fields"
+        ),
+        { duration: 3000 }
+      );
       return;
     }
-
     if (!guestImage || !plateImage) {
-      toast.error("Please upload both guest and plate images", {
-        duration: 3000,
-      });
+      toast.error(
+        tt(
+          "guestForm.toasts.uploadBoth",
+          "Please upload both guest and plate images"
+        ),
+        { duration: 3000 }
+      );
       return;
     }
 
     const { visit_date, visit_time, ...rest } = formData;
-
     const submitData = {
       ...rest,
       birth_date: null,
@@ -241,8 +476,6 @@ function GuestRegistrationForm() {
       plate_image: plateImage,
       expired_at: `${visit_date} ${visit_time}:00`,
     };
-
-    console.table(submitData);
 
     try {
       setLoading(true);
@@ -256,19 +489,15 @@ function GuestRegistrationForm() {
       }
 
       if ([200, 201].includes(data.status)) {
-        toast.success(data.message, {
-          duration: 3000,
-        });
-
+        toast.success(data.message, { duration: 3000 });
         toast.success(
-          `${
-            resident?.id
-              ? "Guest updated successfully"
-              : "Guest registered successfully"
-          }`,
-          {
-            duration: 3000,
-          }
+          resident?.id
+            ? tt("guestForm.toasts.updSuccess", "Guest updated successfully")
+            : tt(
+                "guestForm.toasts.regSuccess",
+                "Guest registered successfully"
+              ),
+          { duration: 3000 }
         );
 
         setFormData({
@@ -288,14 +517,13 @@ function GuestRegistrationForm() {
         setGuestImagePreview("");
         setPlateImagePreview("");
         setErrors({});
-        //hapus data dari state uselocation
-
         navigate("/", { replace: true });
       }
     } catch {
-      toast.error("Failed to register guest", {
-        duration: 3000,
-      });
+      toast.error(
+        tt("guestForm.toasts.regFailed", "Failed to register guest"),
+        { duration: 3000 }
+      );
     } finally {
       setLoading(false);
     }
@@ -331,16 +559,9 @@ function GuestRegistrationForm() {
           house_number: string;
           detail_address: string | null;
         };
-        type Block = {
-          houses: House[];
-        };
-        type Cluster = {
-          blocks: Block[];
-        };
-        type RecordType = {
-          clusters: Cluster[];
-        };
-
+        type Block = { houses: House[] };
+        type Cluster = { blocks: Block[] };
+        type RecordType = { clusters: Cluster[] };
         const options = res.data.records.flatMap((record: RecordType) =>
           record.clusters.flatMap((cluster: Cluster) =>
             cluster.blocks.flatMap((block: Block) =>
@@ -351,7 +572,6 @@ function GuestRegistrationForm() {
             )
           )
         );
-
         setHouseList(options);
       }
       setHouseListLoading(false);
@@ -366,15 +586,9 @@ function GuestRegistrationForm() {
   }, []);
 
   useEffect(() => {
-    console.table(formData);
-  }, [formData]);
-
-  useEffect(() => {
     if (resident) {
-      console.log(resident.gender, "testing123123");
       let visit_date = "";
       let visit_time = "";
-
       const expiredAt = resident?.resident_houses?.[0]?.expired_at;
       if (expiredAt) {
         const [date, time] = expiredAt.split(" ");
@@ -388,24 +602,24 @@ function GuestRegistrationForm() {
         email: resident.email || null,
         phone_number: resident.phone_number || "",
         gender: resident.gender || "",
-        house_id: resident.resident_houses[0]?.house?.id || "",
-        visit_date: visit_date,
-        visit_time: visit_time,
+        house_id: resident.resident_houses?.[0]?.house?.id || "",
+        visit_date,
+        visit_time,
         image: resident?.image_base64 || "",
         plate_image:
-          resident.resident_houses[0]?.guest_vehicles[0]?.plate_image_base64 ||
-          "",
+          resident.resident_houses?.[0]?.guest_vehicles?.[0]
+            ?.plate_image_base64 || "",
         plate_number:
-          resident.resident_houses[0]?.guest_vehicles[0]?.plate_number,
+          resident.resident_houses?.[0]?.guest_vehicles?.[0]?.plate_number ||
+          "",
       }));
+
       if (resident?.image_base64) {
         setGuestImagePreview(`data:image/jpeg;base64,${resident.image_base64}`);
         setGuestImage(resident.image_base64);
       }
-
       const plateBase64 =
-        resident.resident_houses[0]?.guest_vehicles[0]?.plate_image_base64;
-
+        resident.resident_houses?.[0]?.guest_vehicles?.[0]?.plate_image_base64;
       if (plateBase64) {
         setPlateImagePreview(`data:image/jpeg;base64,${plateBase64}`);
         setPlateImage(plateBase64);
@@ -417,10 +631,7 @@ function GuestRegistrationForm() {
     if (resident?.house_id && houseList.length > 0) {
       const found = houseList.find((h) => h.id === resident.house_id);
       if (found) {
-        setFormData((prev) => ({
-          ...prev,
-          house_id: resident.house_id,
-        }));
+        setFormData((prev) => ({ ...prev, house_id: resident.house_id }));
       }
     }
   }, [resident, houseList]);
@@ -434,15 +645,19 @@ function GuestRegistrationForm() {
               <User className="w-8 h-8 text-white" />
             </div>
             <CardTitle className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
-              Guest Registration
+              {tt("guestForm.title", "Guest Registration")}
             </CardTitle>
             <CardDescription className="text-lg text-muted-foreground">
-              Please fill out all required information below
+              {tt(
+                "guestForm.subtitle",
+                "Please fill out all required information below"
+              )}
             </CardDescription>
           </CardHeader>
 
           <CardContent className="space-y-8">
             <form onSubmit={handleSubmit} className="space-y-8">
+              {/* Personal Info */}
               <div className="space-y-6">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center">
@@ -450,10 +665,16 @@ function GuestRegistrationForm() {
                   </div>
                   <div>
                     <h3 className="text-xl font-semibold text-gray-900">
-                      Personal Information
+                      {tt(
+                        "guestForm.sections.personal.title",
+                        "Personal Information"
+                      )}
                     </h3>
                     <p className="text-sm text-muted-foreground">
-                      Basic details about the guest
+                      {tt(
+                        "guestForm.sections.personal.desc",
+                        "Basic details about the guest"
+                      )}
                     </p>
                   </div>
                 </div>
@@ -461,62 +682,64 @@ function GuestRegistrationForm() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   <div className="space-y-2">
                     <Label htmlFor="full_name" className="text-sm font-medium">
-                      Full Name <span className="text-red-500">*</span>
+                      {tt("guestForm.fields.full_name", "Full Name")}{" "}
+                      <span className="text-red-500">*</span>
                     </Label>
                     <Input
                       id="full_name"
-                      placeholder="Enter full name"
+                      placeholder={tt(
+                        "guestForm.placeholders.full_name",
+                        "Enter full name"
+                      )}
                       value={formData.full_name}
                       autoComplete="off"
                       onChange={(e) =>
                         handleInputChange("full_name", e.target.value)
                       }
                       className={cn(
-                        "h-11 transition-all duration-200",
+                        "h-11",
                         errors.full_name &&
                           "border-red-500 focus-visible:ring-red-500"
                       )}
                     />
                     {errors.full_name && (
                       <p className="text-sm text-red-500 flex items-center gap-1">
-                        <X className="w-3 h-3" />
-                        {errors.full_name}
+                        <X className="w-3 h-3" /> {errors.full_name}
                       </p>
                     )}
                   </div>
 
                   <div className="space-y-2">
                     <Label htmlFor="gender" className="text-sm font-medium">
-                      Gender <span className="text-red-500">*</span>
+                      {tt("guestForm.fields.gender", "Gender")}{" "}
+                      <span className="text-red-500">*</span>
                     </Label>
-
-                    {(() => {
-                      console.log("Select value sekarang:", formData.gender);
-                      return null;
-                    })()}
-                    <Select
-                      value={formData.gender || resident?.gender}
-                      onValueChange={(value) =>
-                        handleInputChange("gender", value)
-                      }
-                    >
-                      <SelectTrigger
+                    <div className="relative">
+                      {/* pakai Select bawaan kamu jika perlu; disederhanakan */}
+                      <select
+                        value={formData.gender || resident?.gender || ""}
+                        onChange={(e) =>
+                          handleInputChange("gender", e.target.value)
+                        }
                         className={cn(
-                          "h-11 transition-all duration-200",
+                          "h-11 w-full rounded-md border bg-background px-3 py-2 text-sm",
                           errors.gender && "border-red-500 focus:ring-red-500"
                         )}
                       >
-                        <SelectValue placeholder="Select gender" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="m">Male</SelectItem>
-                        <SelectItem value="f">Female</SelectItem>
-                      </SelectContent>
-                    </Select>
+                        <option value="" disabled>
+                          {tt("guestForm.fields.gender", "Gender")}
+                        </option>
+                        <option value="m">
+                          {tt("guestForm.gender.male", "Male")}
+                        </option>
+                        <option value="f">
+                          {tt("guestForm.gender.female", "Female")}
+                        </option>
+                      </select>
+                    </div>
                     {errors.gender && (
                       <p className="text-sm text-red-500 flex items-center gap-1">
-                        <X className="w-3 h-3" />
-                        {errors.gender}
+                        <X className="w-3 h-3" /> {errors.gender}
                       </p>
                     )}
                   </div>
@@ -526,13 +749,17 @@ function GuestRegistrationForm() {
                       htmlFor="phone_number"
                       className="text-sm font-medium"
                     >
-                      Phone Number <span className="text-red-500">*</span>
+                      {tt("guestForm.fields.phone_number", "Phone Number")}{" "}
+                      <span className="text-red-500">*</span>
                     </Label>
                     <div className="relative">
-                      <Phone className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                      <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                       <Input
                         id="phone_number"
-                        placeholder="e.g. 08123456789"
+                        placeholder={tt(
+                          "guestForm.placeholders.phone",
+                          "e.g. 08123456789"
+                        )}
                         value={formData.phone_number}
                         autoComplete="off"
                         onChange={(e) => {
@@ -540,7 +767,7 @@ function GuestRegistrationForm() {
                           handleInputChange("phone_number", value);
                         }}
                         className={cn(
-                          "h-11 pl-10 transition-all duration-200",
+                          "h-11 pl-10",
                           errors.phone_number &&
                             "border-red-500 focus-visible:ring-red-500"
                         )}
@@ -548,30 +775,34 @@ function GuestRegistrationForm() {
                     </div>
                     {errors.phone_number && (
                       <p className="text-sm text-red-500 flex items-center gap-1">
-                        <X className="w-3 h-3" />
-                        {errors.phone_number}
+                        <X className="w-3 h-3" /> {errors.phone_number}
                       </p>
                     )}
                   </div>
 
                   <div className="space-y-2">
                     <Label htmlFor="email" className="text-sm font-medium">
-                      Email{" "}
-                      <span className="text-muted-foreground">(Optional)</span>
+                      {tt("guestForm.fields.email", "Email")}{" "}
+                      <span className="text-muted-foreground">
+                        {tt("guestForm.fields.emailOptional", "(Optional)")}
+                      </span>
                     </Label>
                     <div className="relative">
-                      <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                      <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                       <Input
                         id="email"
                         type="email"
-                        placeholder="email@example.com"
+                        placeholder={tt(
+                          "guestForm.placeholders.email",
+                          "email@example.com"
+                        )}
                         value={formData.email ?? ""}
                         autoComplete="off"
                         onChange={(e) =>
                           handleInputChange("email", e.target.value)
                         }
                         className={cn(
-                          "h-11 pl-10 transition-all duration-200",
+                          "h-11 pl-10",
                           errors.email &&
                             "border-red-500 focus-visible:ring-red-500"
                         )}
@@ -579,14 +810,16 @@ function GuestRegistrationForm() {
                     </div>
                     {errors.email && (
                       <p className="text-sm text-red-500 flex items-center gap-1">
-                        <X className="w-3 h-3" />
-                        {errors.email}
+                        <X className="w-3 h-3" /> {errors.email}
                       </p>
                     )}
                   </div>
                 </div>
               </div>
+
               <Separator className="my-8" />
+
+              {/* Vehicle & Location */}
               <div className="space-y-6">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center">
@@ -594,10 +827,16 @@ function GuestRegistrationForm() {
                   </div>
                   <div>
                     <h3 className="text-xl font-semibold text-gray-900">
-                      Vehicle & Location
+                      {tt(
+                        "guestForm.sections.vehicle.title",
+                        "Vehicle & Location"
+                      )}
                     </h3>
                     <p className="text-sm text-muted-foreground">
-                      Vehicle and destination details
+                      {tt(
+                        "guestForm.sections.vehicle.desc",
+                        "Vehicle and destination details"
+                      )}
                     </p>
                   </div>
                 </div>
@@ -608,11 +847,15 @@ function GuestRegistrationForm() {
                       htmlFor="plate_number"
                       className="text-sm font-medium"
                     >
-                      Plate Number <span className="text-red-500">*</span>
+                      {tt("guestForm.fields.plate_number", "Plate Number")}{" "}
+                      <span className="text-red-500">*</span>
                     </Label>
                     <Input
                       id="plate_number"
-                      placeholder="e.g. B1234XYZ"
+                      placeholder={tt(
+                        "guestForm.placeholders.plate",
+                        "e.g. B1234XYZ"
+                      )}
                       value={formData.plate_number}
                       autoComplete="off"
                       onChange={(e) => {
@@ -622,22 +865,22 @@ function GuestRegistrationForm() {
                         handleInputChange("plate_number", value);
                       }}
                       className={cn(
-                        "h-11 font-mono tracking-wider transition-all duration-200",
+                        "h-11 font-mono tracking-wider",
                         errors.plate_number &&
                           "border-red-500 focus-visible:ring-red-500"
                       )}
                     />
                     {errors.plate_number && (
                       <p className="text-sm text-red-500 flex items-center gap-1">
-                        <X className="w-3 h-3" />
-                        {errors.plate_number}
+                        <X className="w-3 h-3" /> {errors.plate_number}
                       </p>
                     )}
                   </div>
 
                   <div className="space-y-2">
                     <Label htmlFor="house_id" className="text-sm font-medium">
-                      House Number <span className="text-red-500">*</span>
+                      {tt("guestForm.fields.house_id", "House Number")}{" "}
+                      <span className="text-red-500">*</span>
                     </Label>
                     <Popover open={open} onOpenChange={setOpen}>
                       <PopoverTrigger asChild>
@@ -647,7 +890,7 @@ function GuestRegistrationForm() {
                           aria-expanded={open}
                           disabled={houseListLoading}
                           className={cn(
-                            "w-full justify-between h-11 transition-all duration-200",
+                            "w-full justify-between h-11",
                             errors.house_id &&
                               "border-red-500 focus:ring-red-500"
                           )}
@@ -655,7 +898,10 @@ function GuestRegistrationForm() {
                           {houseListLoading ? (
                             <span className="flex items-center gap-2 text-muted-foreground">
                               <Loader2 className="h-4 w-4 animate-spin" />{" "}
-                              Loading houses...
+                              {tt(
+                                "guestForm.loading.houses",
+                                "Loading houses..."
+                              )}
                             </span>
                           ) : selected ? (
                             <span className="font-normal">
@@ -663,7 +909,10 @@ function GuestRegistrationForm() {
                             </span>
                           ) : (
                             <span className="font-normal">
-                              Select house number
+                              {tt(
+                                "guestForm.fields.selectHouse",
+                                "Select house number"
+                              )}
                             </span>
                           )}
                           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
@@ -672,9 +921,16 @@ function GuestRegistrationForm() {
 
                       <PopoverContent className="w-full p-0">
                         <Command>
-                          <CommandInput placeholder="Search house..." />
+                          <CommandInput
+                            placeholder={tt(
+                              "guestForm.fields.searchHouse",
+                              "Search house..."
+                            )}
+                          />
                           <CommandList>
-                            <CommandEmpty>No house found.</CommandEmpty>
+                            <CommandEmpty>
+                              {tt("guestForm.empty.house", "No house found.")}
+                            </CommandEmpty>
                             <CommandGroup>
                               {houseList.map((house: any) => (
                                 <CommandItem
@@ -700,7 +956,6 @@ function GuestRegistrationForm() {
                         </Command>
                       </PopoverContent>
                     </Popover>
-
                     {errors.house_id && (
                       <p className="text-sm text-red-500 flex items-center gap-1">
                         <X className="w-3 h-3" /> {errors.house_id}
@@ -712,6 +967,7 @@ function GuestRegistrationForm() {
 
               <Separator className="my-8" />
 
+              {/* Visit Schedule */}
               <div className="space-y-6">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 bg-orange-100 rounded-lg flex items-center justify-center">
@@ -719,10 +975,13 @@ function GuestRegistrationForm() {
                   </div>
                   <div>
                     <h3 className="text-xl font-semibold text-gray-900">
-                      Visit Schedule
+                      {tt("guestForm.sections.visit.title", "Visit Schedule")}
                     </h3>
                     <p className="text-sm text-muted-foreground">
-                      When is the guest expected to arrive?
+                      {tt(
+                        "guestForm.sections.visit.desc",
+                        "When is the guest expected to arrive?"
+                      )}
                     </p>
                   </div>
                 </div>
@@ -730,10 +989,11 @@ function GuestRegistrationForm() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   <div className="space-y-2">
                     <Label htmlFor="visit_date" className="text-sm font-medium">
-                      Expired Date <span className="text-red-500">*</span>
+                      {tt("guestForm.fields.visit_date", "Expired Date")}{" "}
+                      <span className="text-red-500">*</span>
                     </Label>
                     <div className="relative">
-                      <Calendar className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                      <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                       <Input
                         id="visit_date"
                         type="date"
@@ -743,7 +1003,7 @@ function GuestRegistrationForm() {
                           handleInputChange("visit_date", e.target.value)
                         }
                         className={cn(
-                          "h-11 pl-10 transition-all duration-200",
+                          "h-11 pl-10",
                           errors.visit_date &&
                             "border-red-500 focus-visible:ring-red-500"
                         )}
@@ -751,18 +1011,18 @@ function GuestRegistrationForm() {
                     </div>
                     {errors.visit_date && (
                       <p className="text-sm text-red-500 flex items-center gap-1">
-                        <X className="w-3 h-3" />
-                        {errors.visit_date}
+                        <X className="w-3 h-3" /> {errors.visit_date}
                       </p>
                     )}
                   </div>
 
                   <div className="space-y-2">
                     <Label htmlFor="visit_time" className="text-sm font-medium">
-                      Expired Time <span className="text-red-500">*</span>
+                      {tt("guestForm.fields.visit_time", "Expired Time")}{" "}
+                      <span className="text-red-500">*</span>
                     </Label>
                     <div className="relative">
-                      <Clock className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                      <Clock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                       <Input
                         id="visit_time"
                         type="time"
@@ -771,7 +1031,7 @@ function GuestRegistrationForm() {
                           handleInputChange("visit_time", e.target.value)
                         }
                         className={cn(
-                          "h-11 pl-10 transition-all duration-200",
+                          "h-11 pl-10",
                           errors.visit_time &&
                             "border-red-500 focus-visible:ring-red-500"
                         )}
@@ -779,18 +1039,18 @@ function GuestRegistrationForm() {
                     </div>
                     {errors.visit_time && (
                       <p className="text-sm text-red-500 flex items-center gap-1">
-                        <X className="w-3 h-3" />
-                        {errors.visit_time}
+                        <X className="w-3 h-3" /> {errors.visit_time}
                       </p>
                     )}
                   </div>
                 </div>
+
                 {formData.visit_date && formData.visit_time && (
                   <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
                     <div className="flex items-center gap-2">
                       <Check className="w-4 h-4 text-blue-600" />
                       <span className="text-sm font-medium text-blue-800">
-                        Expired Visit:
+                        {tt("guestForm.hints.expiredVisit", "Expired Visit:")}
                       </span>
                     </div>
                     <p className="text-blue-700 mt-1">
@@ -809,7 +1069,10 @@ function GuestRegistrationForm() {
                   </div>
                 )}
               </div>
+
               <Separator className="my-8" />
+
+              {/* Photo Upload */}
               <div className="space-y-6">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 bg-purple-100 rounded-lg flex items-center justify-center">
@@ -817,179 +1080,289 @@ function GuestRegistrationForm() {
                   </div>
                   <div>
                     <h3 className="text-xl font-semibold text-gray-900">
-                      Photo Upload
+                      {tt("guestForm.sections.photo.title", "Photo Upload")}
                     </h3>
                     <p className="text-sm text-muted-foreground">
-                      Upload guest and vehicle photos
+                      {tt(
+                        "guestForm.sections.photo.desc",
+                        "Upload guest and vehicle photos"
+                      )}
                     </p>
                   </div>
                 </div>
+
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                  {/* Guest Photo */}
                   <div className="space-y-3">
-                    <Label className="text-sm font-medium">Guest Photo</Label>
-                    <div className="relative">
-                      {!guestImagePreview && (
-                        <input
-                          type="file"
-                          accept="image/*"
-                          onChange={(e) => {
-                            const file = e.target.files?.[0];
-                            if (file) handleFileUpload(file, "guest");
-                          }}
-                          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
-                        />
+                    <Label className="text-sm font-medium">
+                      {tt("guestForm.upload.guestPhoto", "Guest Photo")}
+                    </Label>
+
+                    {/* hidden input */}
+                    <input
+                      ref={guestFileRef}
+                      type="file"
+                      accept="image/*"
+                      capture="user"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) handleFileUpload(file, "guest");
+                      }}
+                    />
+
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      onClick={() =>
+                        !guestImagePreview && guestFileRef.current?.click()
+                      }
+                      onKeyDown={(e) => {
+                        if (
+                          !guestImagePreview &&
+                          (e.key === "Enter" || e.key === " ")
+                        ) {
+                          guestFileRef.current?.click();
+                        }
+                      }}
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const file = e.dataTransfer.files?.[0];
+                        if (file) handleFileUpload(file, "guest");
+                      }}
+                      className={cn(
+                        "relative border-2 border-dashed rounded-xl p-8 text-center transition-all duration-200 hover:border-blue-400 hover:bg-blue-50/50",
+                        guestImagePreview
+                          ? "border-green-300 bg-green-50/50"
+                          : "border-gray-300 bg-gray-50/50"
                       )}
-                      <div
-                        onDragOver={(e) => e.preventDefault()}
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          const file = e.dataTransfer.files?.[0];
-                          if (file) handleFileUpload(file, "guest");
-                        }}
-                        className={cn(
-                          "relative border-2 border-dashed rounded-xl p-8 text-center transition-all duration-200 hover:border-blue-400 hover:bg-blue-50/50",
-                          guestImagePreview
-                            ? "border-green-300 bg-green-50/50"
-                            : "border-gray-300 bg-gray-50/50"
-                        )}
-                      >
-                        {guestImagePreview ? (
-                          <div className="space-y-4">
-                            <img
-                              src={guestImagePreview || "/placeholder.svg"}
-                              alt="Guest preview"
-                              className="w-32 h-32 object-cover rounded-lg mx-auto border-2 border-white shadow-lg"
-                            />
-                            <div className="flex items-center justify-center gap-2">
-                              <Check className="w-4 h-4 text-green-600" />
-                              <span className="text-sm font-medium text-green-700">
-                                Photo uploaded
-                              </span>
-                            </div>
+                    >
+                      {guestImagePreview ? (
+                        <div className="space-y-4">
+                          <img
+                            src={guestImagePreview || "/placeholder.svg"}
+                            alt="Guest preview"
+                            className="w-32 h-32 object-cover rounded-lg mx-auto border-2 border-white shadow-lg"
+                          />
+                          <div className="flex items-center justify-center gap-2">
+                            <Check className="w-4 h-4 text-green-600" />
+                            <span className="text-sm font-medium text-green-700">
+                              {tt(
+                                "guestForm.upload.photoUploaded",
+                                "Photo uploaded"
+                              )}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-center gap-2">
                             <Button
                               type="button"
                               variant="outline"
                               size="sm"
-                              onClick={() => {
+                              onClick={(e) => {
+                                e.stopPropagation();
                                 setGuestImage("");
                                 setGuestImagePreview("");
                               }}
                               className="text-red-600 hover:text-red-700 hover:bg-red-50"
                             >
                               <X className="w-4 h-4 mr-1" />
-                              Remove
+                              {tt("guestForm.upload.remove", "Remove")}
                             </Button>
-                          </div>
-                        ) : (
-                          <div className="space-y-4">
-                            <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto">
-                              <Upload className="w-8 h-8 text-blue-600" />
-                            </div>
-                            <div>
-                              <p className="text-lg font-medium text-gray-700">
-                                Drag & Drop or Click to Upload
-                              </p>
-                              <p className="text-sm text-muted-foreground mt-1">
-                                Max 5MB • JPG, PNG supported
-                              </p>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                  {/* Plate Photo Upload */}
-                  <div className="space-y-3">
-                    <Label className="text-sm font-medium">
-                      Vehicle Plate Photo
-                    </Label>
-                    <div className="relative">
-                      {!plateImagePreview && (
-                        <input
-                          type="file"
-                          accept="image/*"
-                          onChange={(e) => {
-                            const file = e.target.files?.[0];
-                            if (file) handleFileUpload(file, "plate");
-                          }}
-                          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
-                        />
-                      )}
-                      <div
-                        onDragOver={(e) => e.preventDefault()} // aktifkan drag over
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          const file = e.dataTransfer.files?.[0];
-                          if (file) handleFileUpload(file, "plate");
-                        }}
-                        className={cn(
-                          "relative border-2 border-dashed rounded-xl p-8 text-center transition-all duration-200 hover:border-green-400 hover:bg-green-50/50",
-                          plateImagePreview
-                            ? "border-green-300 bg-green-50/50"
-                            : "border-gray-300 bg-gray-50/50"
-                        )}
-                      >
-                        {plateImagePreview ? (
-                          <div className="space-y-4">
-                            <img
-                              src={plateImagePreview || "/placeholder.svg"}
-                              alt="Plate preview"
-                              className="w-32 h-32 object-cover rounded-lg mx-auto border-2 border-white shadow-lg"
-                            />
-                            <div className="flex items-center justify-center gap-2">
-                              <Check className="w-4 h-4 text-green-600" />
-                              <span className="text-sm font-medium text-green-700">
-                                Photo uploaded
-                              </span>
-                            </div>
                             <Button
                               type="button"
                               variant="outline"
                               size="sm"
-                              onClick={() => {
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setCameraOpenFor("guest");
+                              }}
+                            >
+                              <Camera className="w-4 h-4 mr-2" />
+                              {tt("guestForm.upload.retake", "Retake (Camera)")}
+                            </Button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="space-y-4">
+                          <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto">
+                            <Upload className="w-8 h-8 text-blue-600" />
+                          </div>
+                          <div>
+                            <p className="text-lg font-medium text-gray-700">
+                              {tt(
+                                "guestForm.upload.dragDrop",
+                                "Drag & Drop or Click to Upload"
+                              )}
+                            </p>
+                            <p className="text-sm text-muted-foreground mt-1">
+                              {tt(
+                                "guestForm.hints.maxSize",
+                                "Max 5MB • JPG, PNG supported"
+                              )}
+                            </p>
+                          </div>
+                          <div className="pt-2">
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setCameraOpenFor("guest");
+                              }}
+                              className="mx-auto"
+                            >
+                              <Camera className="w-4 h-4 mr-2" />
+                              {tt("guestForm.upload.useCamera", "Use Camera")}
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Plate Photo */}
+                  <div className="space-y-3">
+                    <Label className="text-sm font-medium">
+                      {tt("guestForm.upload.platePhoto", "Vehicle Plate Photo")}
+                    </Label>
+
+                    <input
+                      ref={plateFileRef}
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) handleFileUpload(file, "plate");
+                      }}
+                    />
+
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      onClick={() =>
+                        !plateImagePreview && plateFileRef.current?.click()
+                      }
+                      onKeyDown={(e) => {
+                        if (
+                          !plateImagePreview &&
+                          (e.key === "Enter" || e.key === " ")
+                        ) {
+                          plateFileRef.current?.click();
+                        }
+                      }}
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const file = e.dataTransfer.files?.[0];
+                        if (file) handleFileUpload(file, "plate");
+                      }}
+                      className={cn(
+                        "relative border-2 border-dashed rounded-xl p-8 text-center transition-all duration-200 hover:border-green-400 hover:bg-green-50/50",
+                        plateImagePreview
+                          ? "border-green-300 bg-green-50/50"
+                          : "border-gray-300 bg-gray-50/50"
+                      )}
+                    >
+                      {plateImagePreview ? (
+                        <div className="space-y-4">
+                          <img
+                            src={plateImagePreview || "/placeholder.svg"}
+                            alt="Plate preview"
+                            className="w-32 h-32 object-cover rounded-lg mx-auto border-2 border-white shadow-lg"
+                          />
+                          <div className="flex items-center justify-center gap-2">
+                            <Check className="w-4 h-4 text-green-600" />
+                            <span className="text-sm font-medium text-green-700">
+                              {tt(
+                                "guestForm.upload.photoUploaded",
+                                "Photo uploaded"
+                              )}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-center gap-2">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={(e) => {
+                                e.stopPropagation();
                                 setPlateImage("");
                                 setPlateImagePreview("");
                               }}
                               className="text-red-600 hover:text-red-700 hover:bg-red-50"
                             >
                               <X className="w-4 h-4 mr-1" />
-                              Remove
+                              {tt("guestForm.upload.remove", "Remove")}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setCameraOpenFor("plate");
+                              }}
+                            >
+                              <Camera className="w-4 h-4 mr-2" />
+                              {tt("guestForm.upload.retake", "Retake (Camera)")}
                             </Button>
                           </div>
-                        ) : (
-                          <div className="space-y-4">
-                            <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto">
-                              <Upload className="w-8 h-8 text-green-600" />
-                            </div>
-                            <div>
-                              <p className="text-lg font-medium text-gray-700">
-                                Drag & Drop or Click to Upload
-                              </p>
-                              <p className="text-sm text-muted-foreground mt-1">
-                                Max 5MB • JPG, PNG supported
-                              </p>
-                            </div>
+                        </div>
+                      ) : (
+                        <div className="space-y-4">
+                          <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto">
+                            <Upload className="w-8 h-8 text-green-600" />
                           </div>
-                        )}
-                      </div>
+                          <div>
+                            <p className="text-lg font-medium text-gray-700">
+                              {tt(
+                                "guestForm.upload.dragDrop",
+                                "Drag & Drop or Click to Upload"
+                              )}
+                            </p>
+                            <p className="text-sm text-muted-foreground mt-1">
+                              {tt(
+                                "guestForm.hints.maxSize",
+                                "Max 5MB • JPG, PNG supported"
+                              )}
+                            </p>
+                          </div>
+                          <div className="pt-2">
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setCameraOpenFor("plate");
+                              }}
+                              className="mx-auto"
+                            >
+                              <Camera className="w-4 h-4 mr-2" />
+                              {tt("guestForm.upload.useCamera", "Use Camera")}
+                            </Button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
               </div>
 
+              {/* Actions */}
               <div className="flex flex-col sm:flex-row gap-4 pt-8">
                 {!resident && (
-                  <>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={handleReset}
-                      className="flex-1 h-12 text-base bg-transparent"
-                      disabled={loading}
-                    >
-                      Reset Form
-                    </Button>
-                  </>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleReset}
+                    className="flex-1 h-12 text-base bg-transparent"
+                    disabled={loading}
+                  >
+                    {tt("guestForm.buttons.reset", "Reset Form")}
+                  </Button>
                 )}
                 <Button
                   type="submit"
@@ -999,10 +1372,16 @@ function GuestRegistrationForm() {
                   {loading ? (
                     <div className="flex items-center gap-2">
                       <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                      {resident ? "Updating..." : "Registering..."}
+                      {resident
+                        ? tt("guestForm.buttons.updating", "Updating...")
+                        : tt("guestForm.buttons.registering", "Registering...")}
                     </div>
                   ) : (
-                    <>{resident ? "Update" : "Register"}</>
+                    <>
+                      {resident
+                        ? tt("guestForm.buttons.update", "Update")
+                        : tt("guestForm.buttons.register", "Register")}
+                    </>
                   )}
                 </Button>
               </div>
@@ -1010,6 +1389,20 @@ function GuestRegistrationForm() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Camera dialogs */}
+      <CameraCaptureDialog
+        open={cameraOpenFor === "guest"}
+        onOpenChange={(o) => setCameraOpenFor(o ? "guest" : null)}
+        onCapture={(dataUrl) => handleCameraCaptured("guest", dataUrl)}
+        preferredFacingMode="user"
+      />
+      <CameraCaptureDialog
+        open={cameraOpenFor === "plate"}
+        onOpenChange={(o) => setCameraOpenFor(o ? "plate" : null)}
+        onCapture={(dataUrl) => handleCameraCaptured("plate", dataUrl)}
+        preferredFacingMode="environment"
+      />
     </div>
   );
 }

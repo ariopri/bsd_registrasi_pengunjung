@@ -15,5 +15,115 @@
   "search": "Search",
   "new": "New",
   "back": "Back to Options",
-  "noData": "No data found. Please try again or register as a new guest."
+  "noData": "No data found. Please try again or register as a new guest.",
+  "guestForm": {
+    "appName": "Guest Registration System",
+    "title": "Guest Registration",
+    "subtitle": "Please fill out all required information below",
+    "sections": {
+      "personal": {
+        "title": "Personal Information",
+        "desc": "Basic details about the guest"
+      },
+      "vehicle": {
+        "title": "Vehicle & Location",
+        "desc": "Vehicle and destination details"
+      },
+      "visit": {
+        "title": "Visit Schedule",
+        "desc": "When is the guest expected to arrive?"
+      },
+      "photo": {
+        "title": "Photo Upload",
+        "desc": "Upload guest and vehicle photos"
+      }
+    },
+    "fields": {
+      "full_name": "Full Name",
+      "gender": "Gender",
+      "phone_number": "Phone Number",
+      "email": "Email",
+      "emailOptional": "(Optional)",
+      "plate_number": "Plate Number",
+      "house_id": "House Number",
+      "visit_date": "Expired Date",
+      "visit_time": "Expired Time",
+      "searchHouse": "Search house...",
+      "selectHouse": "Select house number"
+    },
+    "gender": {
+      "male": "Male",
+      "female": "Female"
+    },
+    "placeholders": {
+      "full_name": "Enter full name",
+      "phone": "e.g. 08123456789",
+      "email": "email@example.com",
+      "plate": "e.g. B1234XYZ"
+    },
+    "loading": { "houses": "Loading houses..." },
+    "empty": { "house": "No house found." },
+    "hints": {
+      "maxSize": "Max 5MB • JPG, PNG supported",
+      "expiredVisit": "Expired Visit:"
+    },
+    "upload": {
+      "dragDrop": "Drag & Drop or Click to Upload",
+      "guestPhoto": "Guest Photo",
+      "platePhoto": "Vehicle Plate Photo",
+      "photoUploaded": "Photo uploaded",
+      "remove": "Remove",
+      "useCamera": "Use Camera",
+      "retake": "Retake (Camera)"
+    },
+    "buttons": {
+      "reset": "Reset Form",
+      "register": "Register",
+      "update": "Update",
+      "registering": "Registering...",
+      "updating": "Updating..."
+    },
+    "toasts": {
+      "fillRequired": "Please fill in all required fields",
+      "uploadBoth": "Please upload both guest and plate images",
+      "regSuccess": "Guest registered successfully",
+      "updSuccess": "Guest updated successfully",
+      "regFailed": "Failed to register guest",
+      "invalidImage": "Invalid Image File",
+      "selectImage": "Please select an image file (e.g., JPEG, PNG, etc.)",
+      "sizeExceeded": "Image size exceeds 5MB",
+      "selectSmaller": "Please select an image file less than 5MB",
+      "uploadFailed": "Failed to upload image"
+    },
+    "errors": {
+      "full_name": {
+        "required": "Full name is required",
+        "min": "Name must be at least 2 characters",
+        "max": "Name cannot exceed 35 characters"
+      },
+      "gender": "Please select gender",
+      "phone_number": {
+        "required": "Phone number is required",
+        "numeric": "Only numbers are allowed",
+        "min": "Phone number must be at least 10 digits",
+        "max": "Phone number cannot exceed 15 digits"
+      },
+      "email": "Please enter a valid email",
+      "plate_number": {
+        "required": "Plate number is required",
+        "max": "Plate number cannot exceed 10 characters"
+      },
+      "house_id": "Please select house number",
+      "visit_date": "Visit date is required",
+      "visit_time": "Visit time is required"
+    },
+    "camera": {
+      "title": "Take a photo",
+      "flip": "Flip Camera",
+      "cancel": "Cancel",
+      "capture": "Capture",
+      "accessDenied": "Camera access was denied. Please allow camera access.",
+      "accessFailed": "Failed to access camera. Check device/permissions/HTTPS."
+    }
+  }
 }
