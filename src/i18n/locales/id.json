@@ -52,8 +52,8 @@
       "selectHouse": "Pilih nomor rumah"
     },
     "gender": {
-      "male": "Male",
-      "female": "Female"
+      "male": "Laki-laki",
+      "female": "Perempuan"
     },
     "placeholders": {
       "full_name": "Masukkan nama lengkap",

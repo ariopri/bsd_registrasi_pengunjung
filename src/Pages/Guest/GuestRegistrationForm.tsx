@@ -1,5 +1,14 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useEffect, useState, useRef, useCallback } from "react";
+import {
+  useEffect,
+  useState,
+  useRef,
+  useCallback,
+  JSXElementConstructor,
+  ReactElement,
+  ReactNode,
+  ReactPortal,
+} from "react";
 import { useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -477,9 +486,31 @@ function GuestRegistrationForm() {
       expired_at: `${visit_date} ${visit_time}:00`,
     };
 
+    console.log("Submitting data:", submitData);
+
     try {
       setLoading(true);
-      let data;
+      let data: {
+        status: number;
+        message:
+          | string
+          | number
+          | bigint
+          | boolean
+          | (() => React.ReactNode)
+          | ReactElement<unknown, string | JSXElementConstructor<any>>
+          | Iterable<ReactNode>
+          | ReactPortal
+          | Promise<
+              | string
+              | number
+              | bigint
+              | boolean
+              | ReactPortal
+              | ReactElement<unknown, string | JSXElementConstructor<any>>
+              | Iterable<ReactNode>
+            >;
+      };
       if (resident?.id) {
         const res = await ApiGuestUpdate(resident.id, submitData);
         data = res.data;
