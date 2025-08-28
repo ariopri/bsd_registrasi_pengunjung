@@ -89,6 +89,87 @@ interface HouseOption {
 }
 
 /* =========================
+   Helpers: Image & Date
+========================= */
+
+// Paksa file foto jadi JPEG + resize (maks sisi 1280px), kembalikan base64 + perkiraan ukuran byte
+function fileToJpegBase64(
+  file: File,
+  maxSide = 1280,
+  quality = 0.85
+): Promise<{ dataUrl: string; cleanBase64: string; approxBytes: number }> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      let { width, height } = img;
+      const scale = Math.min(1, maxSide / Math.max(width, height));
+      width = Math.round(width * scale);
+      height = Math.round(height * scale);
+
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        URL.revokeObjectURL(url);
+        return reject(new Error("Canvas context not available"));
+      }
+      ctx.drawImage(img, 0, 0, width, height);
+      // JPEG terkompres → lebih ramah server (hindari HEIC/WEBP)
+      const dataUrl = canvas.toDataURL("image/jpeg", quality);
+      URL.revokeObjectURL(url);
+      const cleanBase64 = dataUrl.replace(/^data:.+;base64,/, "");
+      const approxBytes = Math.ceil((cleanBase64.length * 3) / 4);
+      resolve({ dataUrl, cleanBase64, approxBytes });
+    };
+    img.onerror = (e) => {
+      URL.revokeObjectURL(url);
+      reject(e);
+    };
+    img.src = url;
+  });
+}
+
+// Normalisasi ulang dataURL (mis. dari kamera modal) ke JPEG + resize
+async function dataUrlToResizedJpeg(
+  dataUrl: string,
+  maxSide = 1280,
+  quality = 0.85
+): Promise<{ dataUrl: string; cleanBase64: string; approxBytes: number }> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      let { width, height } = img;
+      const scale = Math.min(1, maxSide / Math.max(width, height));
+      width = Math.round(width * scale);
+      height = Math.round(height * scale);
+
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return reject(new Error("Canvas context not available"));
+      ctx.drawImage(img, 0, 0, width, height);
+
+      const out = canvas.toDataURL("image/jpeg", quality);
+      const clean = out.replace(/^data:.+;base64,/, "");
+      const approxBytes = Math.ceil((clean.length * 3) / 4);
+      resolve({ dataUrl: out, cleanBase64: clean, approxBytes });
+    };
+    img.onerror = reject;
+    img.src = dataUrl;
+  });
+}
+
+// Tanggal lokal "YYYY-MM-DD" untuk min date input
+function todayLocalISO(): string {
+  const d = new Date();
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  return d.toISOString().split("T")[0];
+}
+
+/* =========================
    Reusable Camera Modal
 ========================= */
 function CameraCaptureDialog({
@@ -161,15 +242,25 @@ function CameraCaptureDialog({
   const handleCapture = () => {
     const video = videoRef.current;
     if (!video) return;
+
+    // Ambil dimensi stream dan batasi sisi terpanjang 1280px
+    let w = video.videoWidth || 1280;
+    let h = video.videoHeight || 720;
+    const maxSide = 1280;
+    const scale = Math.min(1, maxSide / Math.max(w, h));
+    w = Math.round(w * scale);
+    h = Math.round(h * scale);
+
     const canvas = document.createElement("canvas");
-    const w = video.videoWidth || 1280;
-    const h = video.videoHeight || 720;
     canvas.width = w;
     canvas.height = h;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
+
     ctx.drawImage(video, 0, 0, w, h);
-    const dataUrl = canvas.toDataURL("image/jpeg", 0.92);
+
+    // Paksa JPEG terkompres agar payload kecil
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
     onCapture(dataUrl);
     stopStream();
     onOpenChange(false);
@@ -256,7 +347,7 @@ function GuestRegistrationForm() {
   );
 
   const location = useLocation();
-  const { resident } = location.state || {};
+  const { resident } = (location.state || {}) as { resident?: any };
   const navigate = useNavigate();
 
   const [loading, setLoading] = useState(false);
@@ -292,11 +383,11 @@ function GuestRegistrationForm() {
   const guestFileRef = useRef<HTMLInputElement>(null);
   const plateFileRef = useRef<HTMLInputElement>(null);
 
-  /* ====== NEW: device-mode helpers (native capture vs modal) ====== */
+  /* ====== device-mode helpers (native capture vs modal) ====== */
   const isMobileLike = () => {
     if (typeof window === "undefined") return false;
     const coarse = window.matchMedia?.("(pointer: coarse)")?.matches ?? false;
-    const small = window.innerWidth <= 900; // tablet ke bawah
+    const small = window.innerWidth <= 900;
     const ua = navigator.userAgent || "";
     const isiOS = /iPad|iPhone|iPod/.test(ua);
     const isAndroid = /Android/.test(ua);
@@ -307,31 +398,21 @@ function GuestRegistrationForm() {
     const input =
       type === "guest" ? guestFileRef.current : plateFileRef.current;
     if (!input) return;
-    input.accept = "image/*";
-    input.capture = type === "guest" ? "user" : "environment";
+    // PENTING: set via ATTRIBUTE agar Chrome mobile & Safari patuh
+    input.setAttribute("accept", "image/*");
+    input.setAttribute("capture", type === "guest" ? "user" : "environment");
     input.click();
   };
 
   const openCamera = (type: "guest" | "plate") => {
     if (isMobileLike()) {
-      triggerNativeCapture(type); // langsung buka kamera native di HP/tablet
+      triggerNativeCapture(type); // langsung kamera native di HP/tablet
     } else {
-      setCameraOpenFor(type); // desktop → pakai modal
+      setCameraOpenFor(type); // desktop → modal kamera
     }
   };
-  /* ====================== END new helpers ========================= */
 
-  const toBase64 = (file: File): Promise<string> =>
-    new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.readAsDataURL(file);
-      reader.onload = () => resolve(reader.result as string);
-      reader.onerror = (error) => reject(error);
-    });
-
-  const stripDataUrl = (dataUrl: string) =>
-    dataUrl.replace(/^data:.+;base64,/, "");
-
+  /* ====================== Validation ========================= */
   const validateForm = (): boolean => {
     const newErrors: FormErrors = {};
 
@@ -421,6 +502,7 @@ function GuestRegistrationForm() {
     if (errors[field]) setErrors((prev) => ({ ...prev, [field]: "" }));
   };
 
+  /* ====================== File Upload ========================= */
   const handleFileUpload = async (file: File, type: "guest" | "plate") => {
     const isImage = file.type.startsWith("image/");
     if (!isImage) {
@@ -433,24 +515,36 @@ function GuestRegistrationForm() {
       });
       return false;
     }
-    const isLt5M = file.size / 1024 / 1024 < 5;
-    if (!isLt5M) {
-      toast.error(
-        tt("guestForm.toasts.sizeExceeded", "Image size exceeds 5MB"),
-        {
-          description: tt(
-            "guestForm.toasts.selectSmaller",
-            "Please select an image file less than 5MB"
-          ),
-          duration: 3000,
-        }
-      );
-      return false;
-    }
 
     try {
-      const dataUrl = await toBase64(file);
-      const cleanBase64 = stripDataUrl(dataUrl);
+      // Normalisasi ke JPEG + resize (hindari HEIC/WEBP jumbo)
+      let { dataUrl, cleanBase64, approxBytes } = await fileToJpegBase64(
+        file,
+        1280,
+        0.85
+      );
+
+      // Jika masih >5MB, coba turunkan kualitas sekali lagi
+      if (approxBytes > 5 * 1024 * 1024) {
+        ({ dataUrl, cleanBase64, approxBytes } = await fileToJpegBase64(
+          file,
+          1280,
+          0.7
+        ));
+      }
+      if (approxBytes > 5 * 1024 * 1024) {
+        toast.error(
+          tt("guestForm.toasts.sizeExceeded", "Image size exceeds 5MB"),
+          {
+            description: tt(
+              "guestForm.toasts.selectSmaller",
+              "Please select an image file less than 5MB"
+            ),
+            duration: 3000,
+          }
+        );
+        return false;
+      }
 
       if (type === "guest") {
         setGuestImage(cleanBase64);
@@ -471,17 +565,59 @@ function GuestRegistrationForm() {
     }
   };
 
-  const handleCameraCaptured = (type: "guest" | "plate", dataUrl: string) => {
-    const clean = stripDataUrl(dataUrl);
-    if (type === "guest") {
-      setGuestImage(clean);
-      setGuestImagePreview(dataUrl);
-    } else {
-      setPlateImage(clean);
-      setPlateImagePreview(dataUrl);
+  // Terima hasil kamera (dataURL), normalisasi → JPEG + resize
+  const handleCameraCaptured = async (
+    type: "guest" | "plate",
+    dataUrl: string
+  ) => {
+    try {
+      const {
+        dataUrl: out,
+        cleanBase64,
+        approxBytes,
+      } = await dataUrlToResizedJpeg(dataUrl, 1280, 0.85);
+
+      if (approxBytes > 5 * 1024 * 1024) {
+        const retry = await dataUrlToResizedJpeg(dataUrl, 1280, 0.7);
+        if (retry.approxBytes > 5 * 1024 * 1024) {
+          toast.error(
+            tt("guestForm.toasts.sizeExceeded", "Image size exceeds 5MB"),
+            {
+              description: tt(
+                "guestForm.toasts.selectSmaller",
+                "Please select an image file less than 5MB"
+              ),
+              duration: 3000,
+            }
+          );
+          return;
+        }
+        if (type === "guest") {
+          setGuestImage(retry.cleanBase64);
+          setGuestImagePreview(retry.dataUrl);
+        } else {
+          setPlateImage(retry.cleanBase64);
+          setPlateImagePreview(retry.dataUrl);
+        }
+        return;
+      }
+
+      if (type === "guest") {
+        setGuestImage(cleanBase64);
+        setGuestImagePreview(out);
+      } else {
+        setPlateImage(cleanBase64);
+        setPlateImagePreview(out);
+      }
+    } catch {
+      toast.error(
+        tt("guestForm.toasts.uploadFailed", "Failed to upload image"),
+        { duration: 3000 }
+      );
     }
   };
 
+  /* ====================== Submit / Reset ========================= */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -547,7 +683,7 @@ function GuestRegistrationForm() {
       }
 
       if ([200, 201].includes(data.status)) {
-        toast.success(data.message, { duration: 3000 });
+        toast.success(data.message as string, { duration: 3000 });
         toast.success(
           resident?.id
             ? tt("guestForm.toasts.updSuccess", "Guest updated successfully")
@@ -577,10 +713,30 @@ function GuestRegistrationForm() {
         setErrors({});
         navigate("/", { replace: true });
       }
-    } catch {
+    } catch (err: any) {
+      const serverMsg =
+        err?.response?.data?.message ||
+        err?.response?.data?.error ||
+        err?.message;
+
+      // Debug ukuran payload & status di console (berguna buat mobile)
+      try {
+        const guestBytes = Math.ceil((guestImage.length * 3) / 4);
+        const plateBytes = Math.ceil((plateImage.length * 3) / 4);
+        console.log("Submit error debug:", {
+          status: err?.response?.status,
+          serverMsg,
+          guestKB: Math.round(guestBytes / 1024),
+          plateKB: Math.round(plateBytes / 1024),
+        });
+      } catch {
+        /* empty */
+      }
+
       toast.error(
-        tt("guestForm.toasts.regFailed", "Failed to register guest"),
-        { duration: 3000 }
+        (typeof serverMsg === "string" && serverMsg) ||
+          tt("guestForm.toasts.regFailed", "Failed to register guest"),
+        { duration: 4000 }
       );
     } finally {
       setLoading(false);
@@ -607,6 +763,7 @@ function GuestRegistrationForm() {
     setErrors({});
   };
 
+  /* ====================== Fetch Houses ========================= */
   const handleGetHouseList = async () => {
     try {
       setHouseListLoading(true);
@@ -693,6 +850,8 @@ function GuestRegistrationForm() {
       }
     }
   }, [resident, houseList]);
+
+  const minDate = todayLocalISO();
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-4 md:p-6">
@@ -1055,7 +1214,7 @@ function GuestRegistrationForm() {
                         id="visit_date"
                         type="date"
                         value={formData.visit_date}
-                        min={new Date().toISOString().split("T")[0]}
+                        min={minDate}
                         onChange={(e) =>
                           handleInputChange("visit_date", e.target.value)
                         }
