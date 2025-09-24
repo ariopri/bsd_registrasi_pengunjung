@@ -8,11 +8,11 @@ import {
   ReactElement,
   ReactNode,
   ReactPortal,
+  useMemo,
 } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { ApiGetHouse } from "@/services/house";
 import { ApiGuestRegister, ApiGuestUpdate } from "@/services/visitor";
 
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import {
   Popover,
   PopoverTrigger,
   PopoverContent,
@@ -39,46 +46,24 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog";
 
 import {
   Upload,
   User,
-  Car,
   Camera,
-  Phone,
-  Mail,
-  Home,
   X,
   Check,
-  Calendar,
-  Clock,
-  Loader2,
-  ChevronsUpDown,
   RefreshCcw,
+  ChevronsUpDown,
+  Home,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { mockUsers } from "@/features/users.mock";
 
-/* =========================
-   Types
-========================= */
 interface FormData {
   full_name: string;
-  gender: string;
-  phone_number: string;
-  email: null | string;
-  plate_number: string;
   house_id: string;
-  visit_date: string;
-  visit_time: string;
   image: string;
-  plate_image: string;
 }
 interface FormErrors {
   [key: string]: string;
@@ -88,11 +73,6 @@ interface HouseOption {
   label: string;
 }
 
-/* =========================
-   Helpers: Image & Date
-========================= */
-
-// Paksa file foto jadi JPEG + resize (maks sisi 1280px), kembalikan base64 + perkiraan ukuran byte
 function fileToJpegBase64(
   file: File,
   maxSide = 1280,
@@ -116,7 +96,6 @@ function fileToJpegBase64(
         return reject(new Error("Canvas context not available"));
       }
       ctx.drawImage(img, 0, 0, width, height);
-      // JPEG terkompres → lebih ramah server (hindari HEIC/WEBP)
       const dataUrl = canvas.toDataURL("image/jpeg", quality);
       URL.revokeObjectURL(url);
       const cleanBase64 = dataUrl.replace(/^data:.+;base64,/, "");
@@ -131,7 +110,6 @@ function fileToJpegBase64(
   });
 }
 
-// Normalisasi ulang dataURL (mis. dari kamera modal) ke JPEG + resize
 async function dataUrlToResizedJpeg(
   dataUrl: string,
   maxSide = 1280,
@@ -162,16 +140,6 @@ async function dataUrlToResizedJpeg(
   });
 }
 
-// Tanggal lokal "YYYY-MM-DD" untuk min date input
-function todayLocalISO(): string {
-  const d = new Date();
-  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
-  return d.toISOString().split("T")[0];
-}
-
-/* =========================
-   Reusable Camera Modal
-========================= */
 function CameraCaptureDialog({
   open,
   onOpenChange,
@@ -243,7 +211,6 @@ function CameraCaptureDialog({
     const video = videoRef.current;
     if (!video) return;
 
-    // Ambil dimensi stream dan batasi sisi terpanjang 1280px
     let w = video.videoWidth || 1280;
     let h = video.videoHeight || 720;
     const maxSide = 1280;
@@ -259,7 +226,7 @@ function CameraCaptureDialog({
 
     ctx.drawImage(video, 0, 0, w, h);
 
-    // Paksa JPEG terkompres agar payload kecil
+    // Force JPEG compression for smaller payload
     const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
     onCapture(dataUrl);
     stopStream();
@@ -336,9 +303,6 @@ function CameraCaptureDialog({
   );
 }
 
-/* =========================
-   Main Form
-========================= */
 function GuestRegistrationForm() {
   const { t } = useTranslation();
   const tt = useCallback(
@@ -352,38 +316,32 @@ function GuestRegistrationForm() {
 
   const [loading, setLoading] = useState(false);
   const [guestImage, setGuestImage] = useState<string>("");
-  const [plateImage, setPlateImage] = useState<string>("");
   const [guestImagePreview, setGuestImagePreview] = useState<string>("");
-  const [plateImagePreview, setPlateImagePreview] = useState<string>("");
 
   const [formData, setFormData] = useState<FormData>({
     full_name: "",
-    gender: "",
-    phone_number: "",
-    email: null,
-    plate_number: "",
     house_id: "",
-    visit_date: "",
-    visit_time: "",
     image: "",
-    plate_image: "",
   });
   const [errors, setErrors] = useState<FormErrors>({});
-  const [houseList, setHouseList] = useState<HouseOption[]>([]);
-  const [houseListLoading, setHouseListLoading] = useState<boolean>(false);
   const [open, setOpen] = useState(false);
-  const selected = houseList.find((h: any) => h.id === formData.house_id);
-
-  // which capture modal is open
-  const [cameraOpenFor, setCameraOpenFor] = useState<null | "guest" | "plate">(
-    null
+  const houseOptions: HouseOption[] = useMemo(
+    () =>
+      mockUsers.map((u) => ({
+        id: u.User,
+        label: u.User,
+      })),
+    []
   );
 
-  // hidden file inputs
-  const guestFileRef = useRef<HTMLInputElement>(null);
-  const plateFileRef = useRef<HTMLInputElement>(null);
+  const selectedHouse = useMemo(
+    () => houseOptions.find((h) => String(h.id) === String(formData.house_id)),
+    [houseOptions, formData.house_id]
+  );
 
-  /* ====== device-mode helpers (native capture vs modal) ====== */
+  const [cameraOpenFor, setCameraOpenFor] = useState<null | "guest">(null);
+  const guestFileRef = useRef<HTMLInputElement>(null);
+
   const isMobileLike = () => {
     if (typeof window === "undefined") return false;
     const coarse = window.matchMedia?.("(pointer: coarse)")?.matches ?? false;
@@ -394,25 +352,26 @@ function GuestRegistrationForm() {
     return coarse || small || isiOS || isAndroid;
   };
 
-  const triggerNativeCapture = (type: "guest" | "plate") => {
-    const input =
-      type === "guest" ? guestFileRef.current : plateFileRef.current;
+  const openGallery = (type: "guest") => {
+    const input = type === "guest" ? guestFileRef.current : null;
     if (!input) return;
-    // PENTING: set via ATTRIBUTE agar Chrome mobile & Safari patuh
     input.setAttribute("accept", "image/*");
-    input.setAttribute("capture", type === "guest" ? "user" : "environment");
+    input.removeAttribute("capture");
     input.click();
   };
 
-  const openCamera = (type: "guest" | "plate") => {
+  const openDeviceCamera = (type: "guest") => {
     if (isMobileLike()) {
-      triggerNativeCapture(type); // langsung kamera native di HP/tablet
+      const input = type === "guest" ? guestFileRef.current : null;
+      if (!input) return;
+      input.setAttribute("accept", "image/*");
+      input.setAttribute("capture", type === "guest" ? "user" : "environment");
+      input.click();
     } else {
-      setCameraOpenFor(type); // desktop → modal kamera
+      setCameraOpenFor(type);
     }
   };
 
-  /* ====================== Validation ========================= */
   const validateForm = (): boolean => {
     const newErrors: FormErrors = {};
 
@@ -433,64 +392,10 @@ function GuestRegistrationForm() {
       );
     }
 
-    if (!formData.gender)
-      newErrors.gender = tt("guestForm.errors.gender", "Please select gender");
-
-    if (!formData.phone_number.trim()) {
-      newErrors.phone_number = tt(
-        "guestForm.errors.phone_number.required",
-        "Phone number is required"
-      );
-    } else if (!/^[0-9]+$/.test(formData.phone_number)) {
-      newErrors.phone_number = tt(
-        "guestForm.errors.phone_number.numeric",
-        "Only numbers are allowed"
-      );
-    } else if (formData.phone_number.length < 10) {
-      newErrors.phone_number = tt(
-        "guestForm.errors.phone_number.min",
-        "Phone number must be at least 10 digits"
-      );
-    } else if (formData.phone_number.length > 15) {
-      newErrors.phone_number = tt(
-        "guestForm.errors.phone_number.max",
-        "Phone number cannot exceed 15 digits"
-      );
-    }
-
-    if (formData.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
-      newErrors.email = tt(
-        "guestForm.errors.email",
-        "Please enter a valid email"
-      );
-    }
-
-    if (!formData.plate_number.trim()) {
-      newErrors.plate_number = tt(
-        "guestForm.errors.plate_number.required",
-        "Plate number is required"
-      );
-    } else if (formData.plate_number.length > 10) {
-      newErrors.plate_number = tt(
-        "guestForm.errors.plate_number.max",
-        "Plate number cannot exceed 10 characters"
-      );
-    }
-
     if (!formData.house_id)
       newErrors.house_id = tt(
         "guestForm.errors.house_id",
         "Please select house number"
-      );
-    if (!formData.visit_date)
-      newErrors.visit_date = tt(
-        "guestForm.errors.visit_date",
-        "Visit date is required"
-      );
-    if (!formData.visit_time)
-      newErrors.visit_time = tt(
-        "guestForm.errors.visit_time",
-        "Visit time is required"
       );
 
     setErrors(newErrors);
@@ -502,8 +407,7 @@ function GuestRegistrationForm() {
     if (errors[field]) setErrors((prev) => ({ ...prev, [field]: "" }));
   };
 
-  /* ====================== File Upload ========================= */
-  const handleFileUpload = async (file: File, type: "guest" | "plate") => {
+  const handleFileUpload = async (file: File, type: "guest") => {
     const isImage = file.type.startsWith("image/");
     if (!isImage) {
       toast.error(tt("guestForm.toasts.invalidImage", "Invalid Image File"), {
@@ -517,14 +421,12 @@ function GuestRegistrationForm() {
     }
 
     try {
-      // Normalisasi ke JPEG + resize (hindari HEIC/WEBP jumbo)
       let { dataUrl, cleanBase64, approxBytes } = await fileToJpegBase64(
         file,
         1280,
         0.85
       );
 
-      // Jika masih >5MB, coba turunkan kualitas sekali lagi
       if (approxBytes > 5 * 1024 * 1024) {
         ({ dataUrl, cleanBase64, approxBytes } = await fileToJpegBase64(
           file,
@@ -549,27 +451,18 @@ function GuestRegistrationForm() {
       if (type === "guest") {
         setGuestImage(cleanBase64);
         setGuestImagePreview(dataUrl);
-      } else {
-        setPlateImage(cleanBase64);
-        setPlateImagePreview(dataUrl);
       }
       return true;
     } catch {
       toast.error(
         tt("guestForm.toasts.uploadFailed", "Failed to upload image"),
-        {
-          duration: 3000,
-        }
+        { duration: 3000 }
       );
       return false;
     }
   };
 
-  // Terima hasil kamera (dataURL), normalisasi → JPEG + resize
-  const handleCameraCaptured = async (
-    type: "guest" | "plate",
-    dataUrl: string
-  ) => {
+  const handleCameraCaptured = async (type: "guest", dataUrl: string) => {
     try {
       const {
         dataUrl: out,
@@ -595,9 +488,6 @@ function GuestRegistrationForm() {
         if (type === "guest") {
           setGuestImage(retry.cleanBase64);
           setGuestImagePreview(retry.dataUrl);
-        } else {
-          setPlateImage(retry.cleanBase64);
-          setPlateImagePreview(retry.dataUrl);
         }
         return;
       }
@@ -605,9 +495,6 @@ function GuestRegistrationForm() {
       if (type === "guest") {
         setGuestImage(cleanBase64);
         setGuestImagePreview(out);
-      } else {
-        setPlateImage(cleanBase64);
-        setPlateImagePreview(out);
       }
     } catch {
       toast.error(
@@ -617,7 +504,6 @@ function GuestRegistrationForm() {
     }
   };
 
-  /* ====================== Submit / Reset ========================= */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -631,25 +517,21 @@ function GuestRegistrationForm() {
       );
       return;
     }
-    if (!guestImage || !plateImage) {
+    if (!guestImage) {
       toast.error(
-        tt(
-          "guestForm.toasts.uploadBoth",
-          "Please upload both guest and plate images"
-        ),
+        tt("guestForm.toasts.uploadBoth", "Please upload both guest"),
         { duration: 3000 }
       );
       return;
     }
 
-    const { visit_date, visit_time, ...rest } = formData;
+    const { ...rest } = formData;
     const submitData = {
       ...rest,
       birth_date: null,
       image: guestImage,
-      plate_image: plateImage,
-      expired_at: `${visit_date} ${visit_time}:00`,
-    };
+      // expired_at: `${visit_date} ${visit_time}:00`,
+    } as any;
 
     try {
       setLoading(true);
@@ -694,22 +576,9 @@ function GuestRegistrationForm() {
           { duration: 3000 }
         );
 
-        setFormData({
-          full_name: "",
-          gender: "",
-          phone_number: "",
-          email: null,
-          plate_number: "",
-          house_id: "",
-          visit_date: "",
-          visit_time: "",
-          image: "",
-          plate_image: "",
-        });
+        setFormData({ full_name: "", house_id: "", image: "" });
         setGuestImage("");
-        setPlateImage("");
         setGuestImagePreview("");
-        setPlateImagePreview("");
         setErrors({});
         navigate("/", { replace: true });
       }
@@ -719,15 +588,12 @@ function GuestRegistrationForm() {
         err?.response?.data?.error ||
         err?.message;
 
-      // Debug ukuran payload & status di console (berguna buat mobile)
       try {
         const guestBytes = Math.ceil((guestImage.length * 3) / 4);
-        const plateBytes = Math.ceil((plateImage.length * 3) / 4);
         console.log("Submit error debug:", {
           status: err?.response?.status,
           serverMsg,
           guestKB: Math.round(guestBytes / 1024),
-          plateKB: Math.round(plateBytes / 1024),
         });
       } catch {
         /* empty */
@@ -744,61 +610,11 @@ function GuestRegistrationForm() {
   };
 
   const handleReset = () => {
-    setFormData({
-      full_name: "",
-      gender: "",
-      phone_number: "",
-      email: null,
-      plate_number: "",
-      house_id: "",
-      visit_date: "",
-      visit_time: "",
-      image: "",
-      plate_image: "",
-    });
+    setFormData({ full_name: "", house_id: "", image: "" });
     setGuestImage("");
-    setPlateImage("");
     setGuestImagePreview("");
-    setPlateImagePreview("");
     setErrors({});
   };
-
-  /* ====================== Fetch Houses ========================= */
-  const handleGetHouseList = async () => {
-    try {
-      setHouseListLoading(true);
-      const res = await ApiGetHouse({ isNotPaginate: true });
-      if (res?.status == 200) {
-        type House = {
-          id: string;
-          house_number: string;
-          detail_address: string | null;
-        };
-        type Block = { houses: House[] };
-        type Cluster = { blocks: Block[] };
-        type RecordType = { clusters: Cluster[] };
-        const options = res.data.records.flatMap((record: RecordType) =>
-          record.clusters.flatMap((cluster: Cluster) =>
-            cluster.blocks.flatMap((block: Block) =>
-              block.houses.map((house: House) => ({
-                id: house.id,
-                label: `${house.house_number} - ${house.detail_address}`,
-              }))
-            )
-          )
-        );
-        setHouseList(options);
-      }
-      setHouseListLoading(false);
-    } catch (error) {
-      console.log(error);
-      setHouseListLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    handleGetHouseList();
-  }, []);
 
   useEffect(() => {
     if (resident) {
@@ -833,25 +649,8 @@ function GuestRegistrationForm() {
         setGuestImagePreview(`data:image/jpeg;base64,${resident.image_base64}`);
         setGuestImage(resident.image_base64);
       }
-      const plateBase64 =
-        resident.resident_houses?.[0]?.guest_vehicles?.[0]?.plate_image_base64;
-      if (plateBase64) {
-        setPlateImagePreview(`data:image/jpeg;base64,${plateBase64}`);
-        setPlateImage(plateBase64);
-      }
     }
   }, [resident]);
-
-  useEffect(() => {
-    if (resident?.house_id && houseList.length > 0) {
-      const found = houseList.find((h) => h.id === resident.house_id);
-      if (found) {
-        setFormData((prev) => ({ ...prev, house_id: resident.house_id }));
-      }
-    }
-  }, [resident, houseList]);
-
-  const minDate = todayLocalISO();
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-4 md:p-6">
@@ -925,208 +724,40 @@ function GuestRegistrationForm() {
                       </p>
                     )}
                   </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="gender" className="text-sm font-medium">
-                      {tt("guestForm.fields.gender", "Gender")}{" "}
-                      <span className="text-red-500">*</span>
-                    </Label>
-                    <div className="relative">
-                      <select
-                        value={formData.gender || resident?.gender || ""}
-                        onChange={(e) =>
-                          handleInputChange("gender", e.target.value)
-                        }
-                        className={cn(
-                          "h-11 w-full rounded-md border bg-background px-3 py-2 text-sm",
-                          errors.gender && "border-red-500 focus:ring-red-500"
-                        )}
-                      >
-                        <option value="" disabled>
-                          {tt("guestForm.fields.gender", "Gender")}
-                        </option>
-                        <option value="m">
-                          {tt("guestForm.gender.male", "Male")}
-                        </option>
-                        <option value="f">
-                          {tt("guestForm.gender.female", "Female")}
-                        </option>
-                      </select>
-                    </div>
-                    {errors.gender && (
-                      <p className="text-sm text-red-500 flex items-center gap-1">
-                        <X className="w-3 h-3" /> {errors.gender}
-                      </p>
-                    )}
-                  </div>
-
                   <div className="space-y-2">
                     <Label
-                      htmlFor="phone_number"
+                      htmlFor="destination_unit_number"
                       className="text-sm font-medium"
                     >
-                      {tt("guestForm.fields.phone_number", "Phone Number")}{" "}
-                      <span className="text-red-500">*</span>
-                    </Label>
-                    <div className="relative">
-                      <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                      <Input
-                        id="phone_number"
-                        placeholder={tt(
-                          "guestForm.placeholders.phone",
-                          "e.g. 08123456789"
-                        )}
-                        value={formData.phone_number}
-                        autoComplete="off"
-                        onChange={(e) => {
-                          const value = e.target.value.replace(/\D/g, "");
-                          handleInputChange("phone_number", value);
-                        }}
-                        className={cn(
-                          "h-11 pl-10",
-                          errors.phone_number &&
-                            "border-red-500 focus-visible:ring-red-500"
-                        )}
-                      />
-                    </div>
-                    {errors.phone_number && (
-                      <p className="text-sm text-red-500 flex items-center gap-1">
-                        <X className="w-3 h-3" /> {errors.phone_number}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="email" className="text-sm font-medium">
-                      {tt("guestForm.fields.email", "Email")}{" "}
-                      <span className="text-muted-foreground">
-                        {tt("guestForm.fields.emailOptional", "(Optional)")}
-                      </span>
-                    </Label>
-                    <div className="relative">
-                      <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                      <Input
-                        id="email"
-                        type="email"
-                        placeholder={tt(
-                          "guestForm.placeholders.email",
-                          "email@example.com"
-                        )}
-                        value={formData.email ?? ""}
-                        autoComplete="off"
-                        onChange={(e) =>
-                          handleInputChange("email", e.target.value)
-                        }
-                        className={cn(
-                          "h-11 pl-10",
-                          errors.email &&
-                            "border-red-500 focus-visible:ring-red-500"
-                        )}
-                      />
-                    </div>
-                    {errors.email && (
-                      <p className="text-sm text-red-500 flex items-center gap-1">
-                        <X className="w-3 h-3" /> {errors.email}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              <Separator className="my-8" />
-
-              {/* Vehicle & Location */}
-              <div className="space-y-6">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center">
-                    <Car className="w-5 h-5 text-green-600" />
-                  </div>
-                  <div>
-                    <h3 className="text-xl font-semibold text-gray-900">
                       {tt(
-                        "guestForm.sections.vehicle.title",
-                        "Vehicle & Location"
-                      )}
-                    </h3>
-                    <p className="text-sm text-muted-foreground">
-                      {tt(
-                        "guestForm.sections.vehicle.desc",
-                        "Vehicle and destination details"
-                      )}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div className="space-y-2">
-                    <Label
-                      htmlFor="plate_number"
-                      className="text-sm font-medium"
-                    >
-                      {tt("guestForm.fields.plate_number", "Plate Number")}{" "}
+                        "guestForm.fields.destination_unit_number",
+                        "Destination Unit Number"
+                      )}{" "}
                       <span className="text-red-500">*</span>
                     </Label>
-                    <Input
-                      id="plate_number"
-                      placeholder={tt(
-                        "guestForm.placeholders.plate",
-                        "e.g. B1234XYZ"
-                      )}
-                      value={formData.plate_number}
-                      autoComplete="off"
-                      onChange={(e) => {
-                        const value = e.target.value
-                          .replace(/[^a-zA-Z0-9]/g, "")
-                          .toUpperCase();
-                        handleInputChange("plate_number", value);
-                      }}
-                      className={cn(
-                        "h-11 font-mono tracking-wider",
-                        errors.plate_number &&
-                          "border-red-500 focus-visible:ring-red-500"
-                      )}
-                    />
-                    {errors.plate_number && (
-                      <p className="text-sm text-red-500 flex items-center gap-1">
-                        <X className="w-3 h-3" /> {errors.plate_number}
-                      </p>
-                    )}
-                  </div>
 
-                  <div className="space-y-2">
-                    <Label htmlFor="house_id" className="text-sm font-medium">
-                      {tt("guestForm.fields.house_id", "House Number")}{" "}
-                      <span className="text-red-500">*</span>
-                    </Label>
                     <Popover open={open} onOpenChange={setOpen}>
                       <PopoverTrigger asChild>
                         <Button
+                          id="destination_unit_number"
+                          type="button"
                           variant="outline"
                           role="combobox"
                           aria-expanded={open}
-                          disabled={houseListLoading}
                           className={cn(
-                            "w-full justify-between h-11",
+                            "h-11 w-full justify-between",
                             errors.house_id &&
-                              "border-red-500 focus:ring-red-500"
+                              "border-red-500 focus-visible:ring-red-500"
                           )}
                         >
-                          {houseListLoading ? (
-                            <span className="flex items-center gap-2 text-muted-foreground">
-                              <Loader2 className="h-4 w-4 animate-spin" />{" "}
-                              {tt(
-                                "guestForm.loading.houses",
-                                "Loading houses..."
-                              )}
-                            </span>
-                          ) : selected ? (
+                          {selectedHouse ? (
                             <span className="font-normal">
-                              {selected.label}
+                              {selectedHouse.label}
                             </span>
                           ) : (
                             <span className="font-normal">
                               {tt(
-                                "guestForm.fields.selectHouse",
+                                "guestForm.placeholders.select_house",
                                 "Select house number"
                               )}
                             </span>
@@ -1135,20 +766,19 @@ function GuestRegistrationForm() {
                         </Button>
                       </PopoverTrigger>
 
-                      <PopoverContent className="w-full p-0">
+                      <PopoverContent className="p-0 w-[var(--radix-popover-trigger-width)]">
                         <Command>
                           <CommandInput
                             placeholder={tt(
-                              "guestForm.fields.searchHouse",
-                              "Search house..."
+                              "guestForm.placeholders.search_house",
+                              "Type to search..."
                             )}
+                            autoFocus
                           />
+                          <CommandEmpty>No house found.</CommandEmpty>
                           <CommandList>
-                            <CommandEmpty>
-                              {tt("guestForm.empty.house", "No house found.")}
-                            </CommandEmpty>
                             <CommandGroup>
-                              {houseList.map((house: any) => (
+                              {houseOptions.map((house) => (
                                 <CommandItem
                                   key={house.id}
                                   value={house.label}
@@ -1159,11 +789,14 @@ function GuestRegistrationForm() {
                                   className="font-normal aria-selected:font-normal"
                                 >
                                   <div className="flex items-center gap-2">
-                                    <Home className="w-4 h-4 text-muted-foreground" />
-                                    <span>{house.label}</span>
+                                    <Home className="h-4 w-4 text-muted-foreground" />
+                                    <span className="truncate">
+                                      {house.label}
+                                    </span>
                                   </div>
-                                  {formData.house_id === house.id && (
-                                    <Check className="ml-auto h-4 w-4 text-blue-600" />
+                                  {String(formData.house_id) ===
+                                    String(house.id) && (
+                                    <Check className="ml-auto h-4 w-4 opacity-100" />
                                   )}
                                 </CommandItem>
                               ))}
@@ -1172,6 +805,7 @@ function GuestRegistrationForm() {
                         </Command>
                       </PopoverContent>
                     </Popover>
+
                     {errors.house_id && (
                       <p className="text-sm text-red-500 flex items-center gap-1">
                         <X className="w-3 h-3" /> {errors.house_id}
@@ -1179,111 +813,6 @@ function GuestRegistrationForm() {
                     )}
                   </div>
                 </div>
-              </div>
-
-              <Separator className="my-8" />
-
-              {/* Visit Schedule */}
-              <div className="space-y-6">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-orange-100 rounded-lg flex items-center justify-center">
-                    <Calendar className="w-5 h-5 text-orange-600" />
-                  </div>
-                  <div>
-                    <h3 className="text-xl font-semibold text-gray-900">
-                      {tt("guestForm.sections.visit.title", "Visit Schedule")}
-                    </h3>
-                    <p className="text-sm text-muted-foreground">
-                      {tt(
-                        "guestForm.sections.visit.desc",
-                        "When is the guest expected to arrive?"
-                      )}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div className="space-y-2">
-                    <Label htmlFor="visit_date" className="text-sm font-medium">
-                      {tt("guestForm.fields.visit_date", "Expired Date")}{" "}
-                      <span className="text-red-500">*</span>
-                    </Label>
-                    <div className="relative">
-                      <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                      <Input
-                        id="visit_date"
-                        type="date"
-                        value={formData.visit_date}
-                        min={minDate}
-                        onChange={(e) =>
-                          handleInputChange("visit_date", e.target.value)
-                        }
-                        className={cn(
-                          "h-11 pl-10",
-                          errors.visit_date &&
-                            "border-red-500 focus-visible:ring-red-500"
-                        )}
-                      />
-                    </div>
-                    {errors.visit_date && (
-                      <p className="text-sm text-red-500 flex items-center gap-1">
-                        <X className="w-3 h-3" /> {errors.visit_date}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="visit_time" className="text-sm font-medium">
-                      {tt("guestForm.fields.visit_time", "Expired Time")}{" "}
-                      <span className="text-red-500">*</span>
-                    </Label>
-                    <div className="relative">
-                      <Clock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                      <Input
-                        id="visit_time"
-                        type="time"
-                        value={formData.visit_time}
-                        onChange={(e) =>
-                          handleInputChange("visit_time", e.target.value)
-                        }
-                        className={cn(
-                          "h-11 pl-10",
-                          errors.visit_time &&
-                            "border-red-500 focus-visible:ring-red-500"
-                        )}
-                      />
-                    </div>
-                    {errors.visit_time && (
-                      <p className="text-sm text-red-500 flex items-center gap-1">
-                        <X className="w-3 h-3" /> {errors.visit_time}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                {formData.visit_date && formData.visit_time && (
-                  <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-                    <div className="flex items-center gap-2">
-                      <Check className="w-4 h-4 text-blue-600" />
-                      <span className="text-sm font-medium text-blue-800">
-                        {tt("guestForm.hints.expiredVisit", "Expired Visit:")}
-                      </span>
-                    </div>
-                    <p className="text-blue-700 mt-1">
-                      {new Date(
-                        `${formData.visit_date}T${formData.visit_time}`
-                      ).toLocaleString("en-US", {
-                        weekday: "long",
-                        year: "numeric",
-                        month: "long",
-                        day: "numeric",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                        hour12: false,
-                      })}
-                    </p>
-                  </div>
-                )}
               </div>
 
               <Separator className="my-8" />
@@ -1307,7 +836,7 @@ function GuestRegistrationForm() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                <div className="grid grid-cols-1 md:grid-cols-1">
                   {/* Guest Photo */}
                   <div className="space-y-3">
                     <Label className="text-sm font-medium">
@@ -1319,7 +848,6 @@ function GuestRegistrationForm() {
                       ref={guestFileRef}
                       type="file"
                       accept="image/*"
-                      capture="user"
                       className="hidden"
                       onChange={(e) => {
                         const file = e.target.files?.[0];
@@ -1330,13 +858,13 @@ function GuestRegistrationForm() {
                     <div
                       role="button"
                       tabIndex={0}
-                      onClick={() => !guestImagePreview && openCamera("guest")}
+                      onClick={() => !guestImagePreview && openGallery("guest")}
                       onKeyDown={(e) => {
                         if (
                           !guestImagePreview &&
                           (e.key === "Enter" || e.key === " ")
                         ) {
-                          openCamera("guest");
+                          openGallery("guest");
                         }
                       }}
                       onDragOver={(e) => e.preventDefault()}
@@ -1389,7 +917,7 @@ function GuestRegistrationForm() {
                               size="sm"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                openCamera("guest");
+                                openDeviceCamera("guest");
                               }}
                             >
                               <Camera className="w-4 h-4 mr-2" />
@@ -1422,133 +950,7 @@ function GuestRegistrationForm() {
                               variant="secondary"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                openCamera("guest");
-                              }}
-                              className="mx-auto"
-                            >
-                              <Camera className="w-4 h-4 mr-2" />
-                              {tt("guestForm.upload.useCamera", "Use Camera")}
-                            </Button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Plate Photo */}
-                  <div className="space-y-3">
-                    <Label className="text-sm font-medium">
-                      {tt("guestForm.upload.platePhoto", "Vehicle Plate Photo")}
-                    </Label>
-
-                    <input
-                      ref={plateFileRef}
-                      type="file"
-                      accept="image/*"
-                      capture="environment"
-                      className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) handleFileUpload(file, "plate");
-                      }}
-                    />
-
-                    <div
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => !plateImagePreview && openCamera("plate")}
-                      onKeyDown={(e) => {
-                        if (
-                          !plateImagePreview &&
-                          (e.key === "Enter" || e.key === " ")
-                        ) {
-                          openCamera("plate");
-                        }
-                      }}
-                      onDragOver={(e) => e.preventDefault()}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        const file = e.dataTransfer.files?.[0];
-                        if (file) handleFileUpload(file, "plate");
-                      }}
-                      className={cn(
-                        "relative border-2 border-dashed rounded-xl p-8 text-center transition-all duration-200 hover:border-green-400 hover:bg-green-50/50",
-                        plateImagePreview
-                          ? "border-green-300 bg-green-50/50"
-                          : "border-gray-300 bg-gray-50/50"
-                      )}
-                    >
-                      {plateImagePreview ? (
-                        <div className="space-y-4">
-                          <img
-                            src={plateImagePreview || "/placeholder.svg"}
-                            alt="Plate preview"
-                            className="w-32 h-32 object-cover rounded-lg mx-auto border-2 border-white shadow-lg"
-                          />
-                          <div className="flex items-center justify-center gap-2">
-                            <Check className="w-4 h-4 text-green-600" />
-                            <span className="text-sm font-medium text-green-700">
-                              {tt(
-                                "guestForm.upload.photoUploaded",
-                                "Photo uploaded"
-                              )}
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-center gap-2">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setPlateImage("");
-                                setPlateImagePreview("");
-                              }}
-                              className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                            >
-                              <X className="w-4 h-4 mr-1" />
-                              {tt("guestForm.upload.remove", "Remove")}
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                openCamera("plate");
-                              }}
-                            >
-                              <Camera className="w-4 h-4 mr-2" />
-                              {tt("guestForm.upload.retake", "Retake (Camera)")}
-                            </Button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="space-y-4">
-                          <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto">
-                            <Upload className="w-8 h-8 text-green-600" />
-                          </div>
-                          <div>
-                            <p className="text-lg font-medium text-gray-700">
-                              {tt(
-                                "guestForm.upload.dragDrop",
-                                "Drag & Drop or Click to Upload"
-                              )}
-                            </p>
-                            <p className="text-sm text-muted-foreground mt-1">
-                              {tt(
-                                "guestForm.hints.maxSize",
-                                "Max 5MB • JPG, PNG supported"
-                              )}
-                            </p>
-                          </div>
-                          <div className="pt-2">
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                openCamera("plate");
+                                openDeviceCamera("guest");
                               }}
                               className="mx-auto"
                             >
@@ -1608,12 +1010,6 @@ function GuestRegistrationForm() {
         onOpenChange={(o) => setCameraOpenFor(o ? "guest" : null)}
         onCapture={(dataUrl) => handleCameraCaptured("guest", dataUrl)}
         preferredFacingMode="user"
-      />
-      <CameraCaptureDialog
-        open={cameraOpenFor === "plate"}
-        onOpenChange={(o) => setCameraOpenFor(o ? "plate" : null)}
-        onCapture={(dataUrl) => handleCameraCaptured("plate", dataUrl)}
-        preferredFacingMode="environment"
       />
     </div>
   );

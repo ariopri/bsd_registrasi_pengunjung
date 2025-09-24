@@ -9,70 +9,48 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
-import { Phone, UserPlus, Search, ArrowLeft, CheckCircle } from "lucide-react";
+import { User, Lock, LogIn, EyeOff, Eye } from "lucide-react";
 import Logo from "../../assets/logo.png";
-import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import "flag-icons/css/flag-icons.min.css";
-import { ApiSearchResident } from "@/services/visitor";
+import { useNavigate } from "react-router";
 import { toast } from "sonner";
 
 export default function HomePage() {
-  const [phone, setPhone] = useState("");
-  const [showPhoneForm, setShowPhoneForm] = useState(false);
-  const [isSearching, setIsSearching] = useState(false);
   const [showLangMenu, setShowLangMenu] = useState(false);
   const { t, i18n } = useTranslation();
+
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const isValid = username.trim().length > 0 && password.length >= 6;
+  const [formError, setFormError] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
   const navigate = useNavigate();
 
-  const handleNewGuest = () => {
-    navigate("/guest-form");
-  };
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
 
-  const handleSearch = async () => {
-    setIsSearching(true);
-    console.log("Searching for phone:", phone);
-    const payload = {
-      search: phone,
-      residenceType: "guest",
-      "include[]": "image_base64",
-    };
+    if (!isValid) {
+      setFormError(t("loginForm.errorInvalid"));
+      return;
+    }
 
     try {
-      const { data: response } = await ApiSearchResident(payload);
-      if (response?.records.length === 0) {
-        toast.error("Phone number not found", {
-          duration: 3000,
-        });
-      } else {
-        const residentData = response.records[0];
-        navigate("/guest-form", { state: { resident: residentData } });
+      setIsSubmitting(true);
+      //mocking proses login
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      if (username != "sec-001" && password != "rs1bsd01") {
+        throw new Error("Invalid username or password.");
       }
-    } catch (error: unknown) {
-      type ErrorResponse = {
-        response?: {
-          data?: {
-            message?: string;
-          };
-        };
-      };
-      const err = error as ErrorResponse;
-      toast.error("Error searching for phone", {
-        description: err.response?.data?.message || "Unknown error",
-        duration: 3000,
-      });
+      navigate("/guest-form");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : t("loginForm.error"));
     } finally {
-      setIsSearching(false);
+      setIsSubmitting(false);
     }
   };
-
-  const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = e.target.value.replace(/\D/g, "");
-    setPhone(value);
-  };
-
-  const isPhoneValid = phone.length >= 10;
 
   const changeLang = (lang: "en" | "id") => {
     i18n.changeLanguage(lang);
@@ -130,124 +108,109 @@ export default function HomePage() {
             <h1 className="text-3xl font-bold text-slate-900 tracking-tight">
               {t("title")}
             </h1>
-            <p className="text-slate-600 text-sm leading-relaxed">
-              {t("subtitle")}
-            </p>
           </div>
         </div>
 
-        {!showPhoneForm ? (
-          <Card className="border-0 shadow-xl bg-white/80 backdrop-blur-sm">
-            <CardHeader className="text-center pb-4">
-              <CardTitle className="text-xl text-slate-800">
-                {t("getStarted")}
-              </CardTitle>
-              <CardDescription>{t("chooseOption")}</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <Button
-                onClick={handleNewGuest}
-                className="w-full h-12 bg-gradient-to-r from-blue-600 to-blue-700 text-white rounded-xl shadow-lg hover:shadow-xl transition-all duration-200"
-              >
-                <UserPlus className="w-5 h-5 mr-2" />
-                {t("newReg")}
-              </Button>
-
-              <div className="relative">
-                <div className="absolute inset-0 flex items-center">
-                  <Separator className="w-full" />
-                </div>
-                <div className="relative flex justify-center text-xs uppercase">
-                  <span className="bg-white px-2 text-slate-500">
-                    {t("or")}
-                  </span>
-                </div>
-              </div>
-
-              <Button
-                onClick={() => setShowPhoneForm(true)}
-                variant="outline"
-                className="w-full h-12 border-2 border-green-200 hover:border-green-300 hover:bg-green-50 text-green-700 rounded-xl transition-all duration-200"
-              >
-                <CheckCircle className="w-5 h-5 mr-2" />
-                {t("already")}
-              </Button>
-            </CardContent>
-          </Card>
-        ) : (
-          <Card className="border-0 shadow-xl bg-white/80 backdrop-blur-sm">
-            <CardHeader className="text-center pb-4">
-              <CardTitle className="text-xl text-slate-800 flex items-center justify-center gap-2">
-                <Phone className="w-5 h-5" />
-                {t("findTitle")}
-              </CardTitle>
-              <CardDescription>{t("findDesc")}</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
+        <Card className="border border-border bg-card shadow-sm">
+          <CardHeader className="text-center pb-4">
+            <CardTitle className="text-xl text-foreground flex items-center justify-center gap-2">
+              <LogIn className="w-5 h-5" />
+              {t("loginForm.title")}
+            </CardTitle>
+            <CardDescription className="text-muted-foreground text-[0.8rem]">
+              {t("loginForm.subtitle")}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            <form onSubmit={handleLogin} className="space-y-4" noValidate>
               <div className="space-y-2">
                 <label
-                  htmlFor="phone"
-                  className="text-sm font-medium text-slate-700"
+                  htmlFor="username"
+                  className="text-sm font-medium text-foreground"
                 >
-                  {t("phoneLabel")}
+                  {t("loginForm.username")}
                 </label>
-                <Input
-                  id="phone"
-                  type="tel"
-                  placeholder={t("phonePlaceholder")}
-                  autoComplete="off"
-                  value={phone}
-                  onChange={handlePhoneChange}
-                  className="h-12 text-center text-lg tracking-wider border-2 focus:border-green-400 rounded-xl"
-                  maxLength={15}
-                />
-                {phone && !isPhoneValid && (
-                  <p className="text-xs text-amber-600 text-center">
-                    {t("phoneError")}
-                  </p>
-                )}
+                <div className="relative">
+                  <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                  <Input
+                    id="username"
+                    placeholder={t("loginForm.usernamePlaceholder")}
+                    autoComplete="username"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    className="h-11 pl-10"
+                  />
+                </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <Button
-                  onClick={handleSearch}
-                  disabled={!isPhoneValid || isSearching}
-                  className="h-12 bg-gradient-to-r from-green-600 to-green-700 text-white rounded-xl shadow-lg hover:shadow-xl transition-all duration-200 disabled:opacity-50"
+              <div className="space-y-2">
+                <label
+                  htmlFor="password"
+                  className="text-sm font-medium text-foreground"
                 >
-                  {isSearching ? (
-                    <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  {t("loginForm.password")}
+                </label>
+                <div className="relative">
+                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                  <Input
+                    id="password"
+                    type={showPassword ? "text" : "password"}
+                    placeholder={t("loginForm.passwordPlaceholder")}
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="h-11 pl-10"
+                  />
+                  <button
+                    type="button"
+                    aria-label={
+                      showPassword ? "Hide password" : "Show password"
+                    }
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    onMouseDown={(e) => e.preventDefault()}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {t("loginForm.passwordHint")}
+                </p>
+              </div>
+
+              {formError ? (
+                <p
+                  className="text-sm text-destructive"
+                  role="alert"
+                  aria-live="polite"
+                >
+                  {formError}
+                </p>
+              ) : null}
+
+              <div className="grid grid-cols-1">
+                <Button
+                  type="submit"
+                  disabled={!isValid || isSubmitting}
+                  className="h-11 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow-md hover:shadow-lg transition hover:cursor-pointer disabled:opacity-50 disabled:pointer-events-none flex items-center justify-center"
+                >
+                  {isSubmitting ? (
+                    <span className="inline-flex items-center gap-2">
+                      <span className="w-4 h-4 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin" />
+                      {t("loginForm.loading")}
+                    </span>
                   ) : (
-                    <>
-                      <Search className="w-4 h-4 mr-2" />
-                      {t("search")}
-                    </>
+                    t("loginForm.submit")
                   )}
                 </Button>
-
-                <Button
-                  onClick={handleNewGuest}
-                  variant="outline"
-                  className="h-12 border-2 border-blue-200 hover:border-blue-300 hover:bg-blue-50 text-blue-700 rounded-xl transition-all duration-200"
-                >
-                  <UserPlus className="w-4 h-4 mr-2" />
-                  {t("new")}
-                </Button>
               </div>
-
-              <Button
-                onClick={() => {
-                  setShowPhoneForm(false);
-                  setPhone("");
-                }}
-                variant="ghost"
-                className="w-full text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-all duration-200"
-              >
-                <ArrowLeft className="w-4 h-4 mr-2" />
-                {t("back")}
-              </Button>
-            </CardContent>
-          </Card>
-        )}
+            </form>
+          </CardContent>
+        </Card>
       </div>
     </div>
   );

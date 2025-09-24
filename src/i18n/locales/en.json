@@ -16,6 +16,21 @@
   "new": "New",
   "back": "Back to Options",
   "noData": "No data found. Please try again or register as a new guest.",
+  "loginForm": {
+    "title": "Login",
+    "subtitle": "Enter your credentials to access the system",
+    "username": "Username",
+    "usernamePlaceholder": "Enter your username",
+    "password": "Password",
+    "passwordPlaceholder": "Enter your password",
+    "passwordHint": "Password must be at least 6 characters",
+    "errorRequired": "Both username and password are required",
+    "errorMin": "Password must be at least 6 characters",
+    "errorInvalid": "Please enter a username and a password with at least 6 characters.",
+    "error": "Internal Server Error. Please try again later.",
+    "loading": "Logging in...",
+    "submit": "Login"
+  },
   "guestForm": {
     "appName": "Guest Registration System",
     "title": "Guest Registration",
@@ -40,6 +55,7 @@
     },
     "fields": {
       "full_name": "Full Name",
+      "destination_unit_number": "Destination Unit Number",
       "gender": "Gender",
       "phone_number": "Phone Number",
       "email": "Email",
@@ -59,7 +75,9 @@
       "full_name": "Enter full name",
       "phone": "e.g. 08123456789",
       "email": "email@example.com",
-      "plate": "e.g. B1234XYZ"
+      "plate": "e.g. B1234XYZ",
+      "select_house": "Select destionation house",
+      "search_house": "Type to search..."
     },
     "loading": { "houses": "Loading houses..." },
     "empty": { "house": "No house found." },

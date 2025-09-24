@@ -16,6 +16,21 @@
   "new": "Baru",
   "back": "Kembali ke Opsi",
   "noData": "Data tidak ditemukan. Silakan coba lagi atau daftar baru.",
+  "loginForm": {
+    "title": "Masuk",
+    "subtitle": "Masukkan kredensial Anda untuk mengakses sistem",
+    "username": "Nama Pengguna",
+    "usernamePlaceholder": "Masukkan nama pengguna Anda",
+    "password": "Kata Sandi",
+    "passwordPlaceholder": "Masukkan kata sandi Anda",
+    "passwordHint": "Kata sandi minimal 6 karakter",
+    "errorRequired": "Nama pengguna dan kata sandi wajib diisi",
+    "errorMin": "Kata sandi minimal 6 karakter",
+    "errorInvalid": "Silakan masukkan nama pengguna dan kata sandi dengan minimal 6 karakter.",
+    "error": "Kesalahan Server Internal. Silakan coba lagi nanti.",
+    "loading": "Masuk...",
+    "submit": "Masuk"
+  },
   "guestForm": {
     "appName": "Sistem Pendaftaran Tamu",
     "title": "Pendaftaran Tamu",
@@ -40,6 +55,7 @@
     },
     "fields": {
       "full_name": "Nama Lengkap",
+      "destination_unit_number": "Nomor Unit Tujuan",
       "gender": "Jenis Kelamin",
       "phone_number": "Nomor HP",
       "email": "Email",
@@ -59,7 +75,9 @@
       "full_name": "Masukkan nama lengkap",
       "phone": "contoh, 08123456789",
       "email": "email@contoh.com",
-      "plate": "contoh, B1234XYZ"
+      "plate": "contoh, B1234XYZ",
+      "select_house": "Pilih nomor rumah tujuan",
+      "search_house": "Ketik untuk mencari..."
     },
     "loading": { "houses": "Memuat data rumah..." },
     "empty": { "house": "Rumah tidak ditemukan." },
