@@ -549,53 +549,53 @@ function GuestRegistrationForm() {
       setErrors({});
       return;
 
-      let data: {
-        status: number;
-        message:
-          | string
-          | number
-          | bigint
-          | boolean
-          | (() => React.ReactNode)
-          | ReactElement<unknown, string | JSXElementConstructor<any>>
-          | Iterable<ReactNode>
-          | ReactPortal
-          | Promise<
-              | string
-              | number
-              | bigint
-              | boolean
-              | ReactPortal
-              | ReactElement<unknown, string | JSXElementConstructor<any>>
-              | Iterable<ReactNode>
-            >;
-      };
-      if (resident?.id) {
-        const res = await ApiGuestUpdate(resident.id, submitData);
-        data = res.data;
-      } else {
-        const res = await ApiGuestRegister(submitData);
-        data = res.data;
-      }
+      // let data: {
+      //   status: number;
+      //   message:
+      //     | string
+      //     | number
+      //     | bigint
+      //     | boolean
+      //     | (() => React.ReactNode)
+      //     | ReactElement<unknown, string | JSXElementConstructor<any>>
+      //     | Iterable<ReactNode>
+      //     | ReactPortal
+      //     | Promise<
+      //         | string
+      //         | number
+      //         | bigint
+      //         | boolean
+      //         | ReactPortal
+      //         | ReactElement<unknown, string | JSXElementConstructor<any>>
+      //         | Iterable<ReactNode>
+      //       >;
+      // };
+      // if (resident?.id) {
+      //   const res = await ApiGuestUpdate(resident.id, submitData);
+      //   data = res.data;
+      // } else {
+      //   const res = await ApiGuestRegister(submitData);
+      //   data = res.data;
+      // }
 
-      if ([200, 201].includes(data.status)) {
-        toast.success(data.message as string, { duration: 3000 });
-        toast.success(
-          resident?.id
-            ? tt("guestForm.toasts.updSuccess", "Guest updated successfully")
-            : tt(
-                "guestForm.toasts.regSuccess",
-                "Guest registered successfully"
-              ),
-          { duration: 3000 }
-        );
+      // if ([200, 201].includes(data.status)) {
+      //   toast.success(data.message as string, { duration: 3000 });
+      //   toast.success(
+      //     resident?.id
+      //       ? tt("guestForm.toasts.updSuccess", "Guest updated successfully")
+      //       : tt(
+      //           "guestForm.toasts.regSuccess",
+      //           "Guest registered successfully"
+      //         ),
+      //     { duration: 3000 }
+      //   );
 
-        setFormData({ full_name: "", house_id: "", image: "" });
-        setGuestImage("");
-        setGuestImagePreview("");
-        setErrors({});
-        navigate("/", { replace: true });
-      }
+      //   setFormData({ full_name: "", house_id: "", image: "" });
+      //   setGuestImage("");
+      //   setGuestImagePreview("");
+      //   setErrors({});
+      //   navigate("/", { replace: true });
+      // }
     } catch (err: any) {
       const serverMsg =
         err?.response?.data?.message ||
