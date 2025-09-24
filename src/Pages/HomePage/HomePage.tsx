@@ -15,6 +15,8 @@ import { useTranslation } from "react-i18next";
 import "flag-icons/css/flag-icons.min.css";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
+import { ApiLogin } from "@/services/auth";
+import Cookies from "js-cookie";
 
 export default function HomePage() {
   const [showLangMenu, setShowLangMenu] = useState(false);
@@ -39,12 +41,31 @@ export default function HomePage() {
 
     try {
       setIsSubmitting(true);
-      //mocking proses login
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-      if (username != "sec-001" && password != "rs1bsd01") {
-        throw new Error("Invalid username or password.");
+      const { data: response } = await ApiLogin({
+        username: username.trim(),
+        password: password,
+      });
+
+      if ([200, 201].includes(response.status)) {
+        toast.success(t("loginForm.success"));
+        Cookies.set(
+          "auth_data",
+          JSON.stringify({
+            token: response?.records?.token,
+            user: response?.records?.data,
+            expired_at: response?.records?.expired_at,
+          }),
+          { expires: 1 / 24 }
+        );
+        navigate("/guest-form");
+      } else {
+        throw new Error(response.message || t("loginForm.error"));
       }
-      navigate("/guest-form");
+      // await new Promise((resolve) => setTimeout(resolve, 1500));
+      // if (username != "sec-001" && password != "rs1bsd01") {
+      //   throw new Error("Invalid username or password.");
+      // }
+      // navigate("/guest-form");
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : t("loginForm.error"));
     } finally {

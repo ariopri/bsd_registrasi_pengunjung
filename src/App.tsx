@@ -1,18 +1,11 @@
-import { Routes, Route } from "react-router-dom";
-import GuestRegistrationForm from "./Pages/Guest/GuestRegistrationForm";
-import HomePage from "./Pages/HomePage/HomePage";
+import RoutesElement from "./routes";
 import { SonnerToaster } from "./components/ui/sonner";
 
-function App() {
+export default function App() {
   return (
     <>
-      <Routes>
-        <Route path="/" element={<HomePage />} />
-        <Route path="/guest-form" element={<GuestRegistrationForm />} />
-      </Routes>
+      <RoutesElement />
       <SonnerToaster richColors position="top-right" />
     </>
   );
 }
-
-export default App;
